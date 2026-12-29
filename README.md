@@ -30,15 +30,7 @@ npm --prefix web run build
 npm --prefix web test
 ```
 
-## Serve on the home lab
-
-```powershell
-docker compose -f deploy/docker/compose.yaml up -d --build
-```
-
-The multi-stage image serves the prerendered site from unprivileged nginx. The default host binding is [127.0.0.1:8080](http://127.0.0.1:8080/). Override `SECOND_PASS_BIND` and `SECOND_PASS_PORT` when integrating with a different proxy network. A proxy on the same Docker network can reach `http://second-pass:8080` directly.
-
-A dedicated hostname or a subpath behind a reverse proxy (such as `https://mannsion.me/public-demos/` with prefix stripping) both work out of the box. The UI automatically follows the viewer's OS light/dark theme with a header toggle to override. Blender and Python are only needed when authoring the character.
+The static build writes prerendered files to `web/build/`, ready for any static host or subpath reverse proxy (with automatic OS light/dark theme support and a header theme toggle). Blender and Python are only needed when authoring a study.
 
 ## Add a demo
 

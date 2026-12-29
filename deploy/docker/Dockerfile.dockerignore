@@ -1,9 +1,0 @@
-**
-!deploy/docker/default.conf
-!web/package.json
-!web/package-lock.json
-!web/vite.config.js
-!web/src/**
-!web/static/**
-!demos/*/assets/**
-!demos/*/content/study.json

@@ -5,7 +5,7 @@
   "summary": "A portrait turned into a full-body 3D character. Compare the likeness, inspect the rig and try five animations.",
   "introduction": "How close can a real-time 3D character get to a single portrait? Start with the captain on the left of the original board, then orbit the model and try the movements.",
   "tools": ["Python", "Blender", "Three.js"],
-  "code": { "path": "tree/88ac791/studio/captain", "label": "Original Python source" },
+  "code": { "path": "tree/main/demos/captain/blender", "label": "Explore the Python source" },
   "cover": "portrait.webp",
   "source": "Nomos Asteron · Capitaine humaine",
   "board": "board.png",
@@ -18,7 +18,7 @@
   "experience": {
     "type": "model",
     "details": "Model details",
-    "original": "blob/88ac791/studio/captain/scenes/captain.blend",
+    "original": "blob/main/demos/captain/blender/scenes/captain.blend",
     "model": "captain.glb",
     "shot": "captain.json",
     "crop": { "x": 44, "y": 143, "size": 512, "width": 1664, "height": 832 }
