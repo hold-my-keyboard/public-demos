@@ -1,91 +1,92 @@
-import * as THREE from 'three';
+import { DoubleSide } from 'three';
 
-// A single depth pass from the fitted Blender camera prevents details from
-// passing through the face onto the opposite cheek or the back of the tunic.
-export function makeProjector(renderer, scene, lens, board, crop) {
-  const resolution = 1536;
-  const depth = new THREE.WebGLRenderTarget(resolution, resolution, {
-    depthTexture: new THREE.DepthTexture(resolution, resolution)
-  });
-  const flat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
-  scene.overrideMaterial = flat;
-  renderer.setRenderTarget(depth);
-  renderer.render(scene, lens);
-  renderer.setRenderTarget(null);
-  scene.overrideMaterial = null;
-  flat.dispose();
-
-  const uniforms = {
-    portrait: { value: board },
-    occlusion: { value: depth.depthTexture },
-    intensity: { value: 1 },
-    region: { value: new THREE.Vector4(crop.x / crop.width,
-      1 - (crop.y + crop.size) / crop.height, crop.size / crop.width, crop.size / crop.height) },
-    projector: { value: new THREE.Matrix4().multiplyMatrices(lens.projectionMatrix, lens.matrixWorldInverse) }
-  };
-
-  function apply(mat) {
-    const cloth = mat.name.startsWith('Cloth');
-    const skin = mat.name.startsWith('Skin');
-    const fibres = mat.name.startsWith('Hair');
-    const eyes = mat.name.startsWith('Eyes');
-    if (fibres) {
-      mat.roughness = .68;
-      mat.side = THREE.DoubleSide;
-    }
-    mat.customProgramCacheKey = () => [cloth, skin, fibres, eyes].join('-');
-    mat.onBeforeCompile = (program) => {
-      Object.assign(program.uniforms, uniforms);
-      program.vertexShader = `
-        uniform mat4 projector;
-        varying vec3 projected;
-        varying vec3 surfacePoint;
-      ` + program.vertexShader.replace('#include <project_vertex>', `
-        #include <project_vertex>
-        surfacePoint = (modelMatrix * vec4(transformed, 1.)).xyz;
-        projected = (projector * vec4(surfacePoint, 1.)).xyz * .5 + .5;
-      `);
-      program.fragmentShader = `
-        varying vec3 projected;
-        varying vec3 surfacePoint;
-        uniform sampler2D portrait;
-        uniform sampler2D occlusion;
-        uniform vec4 region;
-        uniform float intensity;
-        float grain(vec3 p) {
-          vec3 s = fract(p * vec3(.1031, .11369, .13787));
-          s += dot(s, s.yzx + 19.19);
-          return fract((s.x+s.y)*s.z);
-        }
-      ` + program.fragmentShader.replace('#include <opaque_fragment>', `
-        vec2 p = projected.xy;
-        vec3 sampleRGB = texture2D(portrait, region.xy + p * region.zw).rgb;
-        float surfaceDepth = texture2D(occlusion, p).x;
-        float angleMask = 1. - smoothstep(.00065, .0026, projected.z - surfaceDepth);
-        float margin = min(min(p.x, 1.-p.x), 1.-p.y);
-        float coverage = smoothstep(0., .006, margin) * smoothstep(0., .043, p.y);
-        // The board background is neutral mid-grey. Let the silhouette,
-        // stray fibres and reflective trim keep their own physical shading.
-        float neutral = length(sampleRGB - vec3(.31, .294, .307));
-        float interior = smoothstep(.28, .365, p.x) * (1. - smoothstep(.585, .65, p.x))
-          * (1. - smoothstep(.35, .4, p.y));
-        coverage *= max(interior, smoothstep(.036, .092, neutral));
-        float amount = coverage * angleMask * intensity * ${skin ? '.985' : eyes ? '.998' : fibres ? '.87' : '.997'};
-        vec3 matched = sampleRGB + .045 * clamp(outgoingLight-sampleRGB, -.6*sampleRGB, sampleRGB);
-        outgoingLight = mix(outgoingLight, matched, amount);
-        ${skin || cloth ? `
-          float fleck = grain(floor(surfacePoint * 21.));
-          outgoingLight *= 1. + (fleck-.5) * ${skin ? '.082' : '.17'};
-        ` : ''}
-        ${cloth ? `
-          float phase = (surfacePoint.x + surfacePoint.y*.84 + surfacePoint.z*.44)*49.;
-          float weft = cos(phase) * (1. - smoothstep(1.4, 3., fwidth(phase)));
-          outgoingLight *= 1. + .083*weft;
-        ` : ''}
+// Detail is sampled from rest-space coordinates, before morphs or skinning.
+// A smooth band limit keeps the weave and pores stable in wider shots.
+export function finishMaterial(mat, unitsPerMeter) {
+  const [kind] = mat.name.split(' | ');
+  if (kind === 'Hair') {
+    mat.side = DoubleSide;
+    mat.color.setRGB(.64,.71,.79);
+    mat.roughness = Math.max(.51, mat.roughness);
+    if (mat.anisotropy) mat.anisotropyRotation = Math.PI/2;
+  }
+  if (kind === 'Armor' && mat.name.endsWith('Porcelain')) mat.color.setRGB(.635,.67,.72);
+  if (!['Cloth','Skin','Leather','Eyes'].includes(kind)) return;
+  const skin = kind === 'Skin';
+  const eye = kind === 'Eyes';
+  if (skin) {
+    mat.roughness = .52;
+    mat.color.setRGB(1.30,1.43,1.49);
+    mat.map.anisotropy = 4;
+  }
+  if (kind === 'Cloth') {
+    if (mat.map) mat.map.anisotropy = 4;
+    if (mat.normalMap) mat.normalMap.anisotropy = 4;
+    if (mat.name.endsWith('Oxblood')) mat.color.setRGB(.43,.37,.35);
+    if (mat.name.endsWith('Vermilion')) mat.color.setRGB(.77,.72,.69);
+    if (mat.name.endsWith('Linen')) mat.color.setRGB(.76,.82,.91);
+    if (mat.name.endsWith('Midnight twill')) mat.color.setRGB(.95,.88,.77);
+  }
+  if (eye) {
+    mat.roughness = .24;
+    mat.color.setRGB(.69,.68,.65);
+  }
+  mat.customProgramCacheKey = () => 'studio-' + kind;
+  mat.onBeforeCompile = program => {
+    program.vertexShader = 'varying vec3 localPoint;\n' + program.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\n localPoint = position * ' + unitsPerMeter.toFixed(1) + ';'
+    );
+    program.fragmentShader = `
+      varying vec3 localPoint;
+      float speckle(vec3 p) {
+        vec3 q = fract(p*vec3(.1031,.11369,.13787));
+        q += dot(q,q.yzx+19.19);
+        return fract((q.x+q.y)*q.z);
+      }
+      float cells(vec3 p) {
+        vec3 c = floor(p), f = fract(p);
+        f = f*f*(3.-2.*f);
+        vec2 b = vec2(1.,0.);
+        return mix(
+          mix(mix(speckle(c),speckle(c+b.xyy),f.x),mix(speckle(c+b.yxy),speckle(c+b.xxy),f.x),f.y),
+          mix(mix(speckle(c+b.yyx),speckle(c+b.xyx),f.x),mix(speckle(c+b.yxx),speckle(c+b.xxx),f.x),f.y),
+          f.z)-.5;
+      }
+    ` + program.fragmentShader;
+    if (eye) {
+      program.fragmentShader = program.fragmentShader.replace('#include <opaque_fragment>', `
+        // Specular reflection of the studio softbox on the curved cornea.
+        vec3 ray = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
+        float light = max(0., dot(ray, normalize(vec3(.38,.52,.92))));
+        outgoingLight += vec3(.62,.61,.56)*pow(light,122.);
         #include <opaque_fragment>
       `);
-    };
-    mat.needsUpdate = true;
-  }
-  return { apply, amount: uniforms.intensity, dispose: () => depth.dispose() };
+      return;
+    }
+    program.fragmentShader = program.fragmentShader.replace('#include <normal_fragment_maps>', `
+      #include <normal_fragment_maps>
+      float footprint = length(fwidth(localPoint));
+      float grain = cells(localPoint * ${skin ? '19.' : '12.'}) * (1. - smoothstep(.045,.19,footprint));
+      float relief = grain;
+      ${kind === 'Cloth' ? `
+        vec2 weave = vec2(localPoint.x+localPoint.z*.4, localPoint.z-localPoint.x*.4+localPoint.y*.65)*43.;
+        float thread = sin(weave.x)*sin(weave.y) * (1.-smoothstep(.03,.078,footprint));
+        relief += thread*.54;
+        float nap = cells(localPoint*3.5) + .44*cells(localPoint*1.2);
+        diffuseColor.rgb *=  .82 + .20*grain + thread*.09 + .10*nap;
+      ` : `
+        diffuseColor.rgb *= 1.+grain*.16;
+      `}
+      normal = normalize(normal + vec3(-dFdx(relief),-dFdy(relief),0.)*.125);
+      roughnessFactor = clamp(roughnessFactor + grain*.15, .18, 1.);
+    `);
+    if (skin) {
+      program.fragmentShader = program.fragmentShader.replace('#include <opaque_fragment>', `
+        // Warm diffuse bounce along shallow surface angles.
+        float edge = pow(1.-clamp(dot(normal,geometryViewDir),0.,1.), 3.);
+        outgoingLight += diffuseColor.rgb * vec3(.12,.043,.026) * (.4+edge);
+        #include <opaque_fragment>
+      `);
+    }
+  };
 }

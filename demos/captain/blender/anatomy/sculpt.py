@@ -3,6 +3,8 @@ from pathlib import Path
 
 import bpy
 import numpy as np
+from .registration import lid_shift, register
+from .ears import sculpt_ears
 
 
 def smooth(a, b, x):
@@ -26,9 +28,10 @@ def load_body():
     return np.array(positions), np.array(faces), np.array(texture)
 
 
-def load_cage():
+def load_cage(full):
     points, corners, texture = load_body()
-    corners = corners[(points[corners[:, :, 0], 2] > -4.35).all(axis=1)]
+    if not full:
+        corners = corners[(points[corners[:, :, 0], 2] > -4.35).all(axis=1)]
     indices, loops = np.unique(corners[:, :, 0].ravel(), return_inverse=True)
     return points[indices], loops.reshape(-1, 4), texture[corners[:, :, 1]]
 
@@ -53,6 +56,8 @@ def fit(points):
     # Draw the inner brow down, lift the outer canthus and set a firm closed mouth.
     nz = z + .35 * bell(0, 7.4, 1.25, 1.4) + .16 * bell(1, 4.2, 2, 1.3)
     nz += (.11 + .14*(u-3) + .05*x) * bell(3, 10.96, 2.4, 1.1)
+    nz += lid_shift(x) * bell(3.1, 11, 2.3, 1.24)
+    nz += .086*bell(1.5,.57,1.65,.77)
     nz -= .21 * bell(1.25, 12.5, 1.8, .85) + .12 * bell(2.35, 4.2, .6, .5)
     # Compress the trapezius into a cut neck inside the high collar.
     neck = smooth(3.4, -2.65, z) * smooth(-5.4, -2.2, y)
@@ -69,7 +74,7 @@ def fit(points):
     fraction = fit_ring * np.maximum(0., 1 - 5.12 / np.maximum(distance, .001))
     nx += (1.16 - nx) * fraction
     ny += (.99 - ny) * fraction
-    return np.column_stack([nx, ny, nz])
+    return register(np.column_stack([nx, ny, nz]))
 
 
 def refine(head):
@@ -79,13 +84,21 @@ def refine(head):
     bpy.ops.object.modifier_apply(modifier=modifier.name)
 
 
-def build():
-    points, faces, coords = load_cage()
-    mesh = bpy.data.meshes.new('Captain • fitted HM08 topology')
-    mesh.from_pydata(fit(points), [], faces.tolist())
+def build(transform=None):
+    from . import body
+    points, faces, coords = load_cage(transform is not None)
+    mesh = bpy.data.meshes.new('Captain • continuous HM08 topology')
+    positions = fit(points)
+    if transform is not None:
+        positions, arms = body.fit(points, positions, transform)
+    mesh.from_pydata(positions, [], faces.tolist())
+    if transform is not None:
+        mask = mesh.attributes.new('arm', 'FLOAT', 'POINT')
+        mask.data.foreach_set('value', arms.astype('f'))
     mesh.uv_layers.new(name='Scan').data.foreach_set('uv', coords.astype('f').ravel())
     mesh.polygons.foreach_set('use_smooth', np.ones(len(mesh.polygons), dtype=bool))
-    head = bpy.data.objects.new('Captain • face and neck', mesh)
+    head = bpy.data.objects.new('Captain • continuous anatomy', mesh)
     bpy.context.collection.objects.link(head)
     refine(head)
+    sculpt_ears(head.data)
     return head

@@ -8,6 +8,7 @@ from math import atan2, cos, radians, sin, sqrt, tau
 
 from mathutils import Quaternion, Vector
 
+from attire.boots import contact_profile
 from .kinematics import leg_ik, leg_segments
 
 
@@ -16,16 +17,29 @@ _ACROSS = Vector((cos(.126), -sin(.126), 0))
 _UP = Vector((0, 0, 1))
 _STRIDE = 130.
 _LIFT = .60
-# Lower support hull of the generated boot, measured as (forward, depth)
-# relative to the ankle. The sole rolls from heel through tread to toe cap.
-_SOLES = {
-    '.R': ((-5.51, 10.), (15.485, 10.), (16.107, 9.992), (16.867, 9.936),
-           (17.492, 9.871), (18.073, 9.794), (19.93, 9.523), (19.999, 9.511),
-           (21.456, 8.16)),
-    '.L': ((-5.411, 10.), (15.299, 10.), (15.931, 9.992), (16.011, 9.987),
-           (16.721, 9.936), (17.341, 9.871), (17.932, 9.794), (19.954, 9.511),
-           (21.496, 8.16)),
-}
+
+
+def _support_hull():
+    """Contact points from the level heel through the tread to the rolled toe."""
+    # Both boots have the same sagittal profile. The ankle in the pattern is
+    # at Y=2, Z=-143. Keep the deepest vertex for each forward distance.
+    profile = dict(sorted((2 - y, -143 - z) for y, z in contact_profile()))
+    heel = max(profile, key=profile.get)
+    hull = []
+    for x, d in profile.items():
+        if x < heel:
+            continue
+        while len(hull) > 1:
+            a, h = hull[-2]
+            b, k = hull[-1]
+            if (d-k)*(b-a) < (k-h)*(x-b):
+                break
+            hull.pop()
+        hull.append((x, d))
+    return tuple(hull)
+
+
+_SOLE = _support_hull()
 
 
 def _spline(t, keys):
@@ -64,7 +78,6 @@ def _stance(sole, phase, degrees, speed):
 
 
 def _foot(rest, suffix, side, phase):
-    sole = _SOLES[suffix]
     strike = (-15, 96)
     takeoff = (31, 223)
     angle = _spline(phase, ((0, *strike), (.106, 0, 0), (.41, 0, 0),
@@ -73,37 +86,49 @@ def _foot(rest, suffix, side, phase):
                             (1, *strike)))
     pitch = radians(angle)
     if phase <= _LIFT:
-        advance, lift = _roll(sole, pitch)
+        advance, lift = _roll(_SOLE, pitch)
         advance += _STRIDE * (.25 - phase)
         outward = 0
     else:
         # Match both position and velocity to the rolling contact at each end.
-        rear, low = _stance(sole, _LIFT, *takeoff)
-        front, high = _stance(sole, 0, *strike)
+        rear, low = _stance(_SOLE, _LIFT, *takeoff)
+        front, high = _stance(_SOLE, 0, *strike)
         advance = _spline(phase, (rear, (.688, -32, 164), (.808, -1.2, 350),
                                   (.923, 28.2, 132), (.966, 31.4, 0), (1, *front[1:])))
         lift = _spline(phase, (low, (.71, 15.5, 0), (.834, 4.1, -58),
                                (.934, 2.4, -16), (1, *high[1:])))
-        outward = 1.45 * sin((phase - _LIFT) * tau / (2 * (1 - _LIFT))) ** 2
-    ankle = (rest['Pelvis'] + _FORWARD * advance + _ACROSS * side * (7.65 + outward))
+        swing = sin((phase - _LIFT) * tau / (2 * (1 - _LIFT))) ** 2
+        outward = (.82 + .18 * side) * swing
+        lift += .31 * side * swing
+        advance += .85 * side * swing
+    ankle = (rest['Pelvis'] + _FORWARD * advance + _ACROSS * side * (7.4 + outward))
     ankle.z = rest['Foot' + suffix].z + lift
     return ankle, Quaternion(_ACROSS, pitch)
 
 
 def _arms(rotations, suffix, side, phase):
+    phase += side * .043
     swing = cos(phase - .15)
     # The forearm and wrist arrive after the shoulder. The elbow stays softer
     # on the forward swing, where the glove also travels towards the midline.
     chest = rotations['Chest']
-    rotations['Clavicle' + suffix] = Quaternion(_UP, .014 * side * swing) @ chest
+    rotations['Clavicle' + suffix] = (Quaternion(_UP, .014 * side * swing)
+                                      @ Quaternion(_FORWARD, side * .021 * sin(phase - .32))
+                                      @ chest)
+    amplitude = 1 - side * .045
+    rotation = Quaternion(_UP, -side * (.11 * (1 - swing) + .021 * sin(phase)))
+    swing_out = .025 + .016 * cos(phase * 2 - .47)
     for bone, angle in (
-            ('UpperArm', .278 * swing - .008),
-            ('Forearm', .357 * cos(phase - .31) - .083),
-            ('Hand', .322 * cos(phase - .44) - .041),
-            ('Fingers', .30 * cos(phase - .48) - .025)):
-        rotations[bone + suffix] = (Quaternion(_UP, -.11 * side * (1 - swing))
-                                    @ Quaternion(_FORWARD, side * .021)
-                                    @ Quaternion(_ACROSS, angle))
+            ('UpperArm', .278 * swing - .008 + .012 * sin(phase * 2)),
+            ('Forearm', .354 * cos(phase - .31) - .083 - .026 * cos(phase * 2 - .47)),
+            ('Hand', .323 * cos(phase - .49) - .041 - .032 * cos(phase * 2 - .81))):
+        rotations[bone + suffix] = (rotation @ Quaternion(_FORWARD, side * swing_out)
+                                    @ Quaternion(_ACROSS, angle * amplitude))
+    # The gloved fingers close loosely on the forward swing, trailing the wrist.
+    flex = .061 - .085 * cos(phase - .78) + .017 * sin(phase * 2)
+    rotations['Fingers' + suffix] = (rotations['Hand' + suffix]
+                                     @ Quaternion(_FORWARD, -side * flex)
+                                     @ Quaternion(_ACROSS, .034 * sin(phase - .4)))
 
 
 def _torso(yaw, lean, bank):
@@ -113,7 +138,7 @@ def _torso(yaw, lean, bank):
 def walk(t, rest):
     t %= 1.
     clock = tau * t
-    sway = sin(clock - .31)
+    sway = sin(clock - .31) + .064 * cos(clock * 2 - .84)
     bounce = cos(2 * clock - .67)
     offset = _ACROSS * (-2.65 * sway) + _FORWARD * (.56 * sin(2 * clock - .2))
     offset.z = _spline(t % .5, ((0, -4.36, 4),
@@ -123,9 +148,9 @@ def walk(t, rest):
     rotations = {
         'Pelvis': _torso(.092 * cos(clock + .08), .016 + .011 * bounce, -.034 * sway),
         'Spine': _torso(.008 * cos(clock), .043 + .013 * bounce, .024 * sway),
-        'Chest': _torso(-.086 * cos(clock - .17), .032 + .014 * bounce, .035 * sway),
-        'Neck': _torso(-.07 - .035 * cos(clock - .28), -.013, .015 * sway),
-        'Head': _torso(-.126 - .011 * cos(clock - .4), .009 * cos(2 * clock - 1.2), .008 * sway),
+        'Chest': _torso(-.091 * cos(clock - .17), .032 + .014 * bounce, .037 * sway),
+        'Neck': _torso(-.07 - .035 * cos(clock - .28), -.013 + .011 * bounce, .015 * sway),
+        'Head': _torso(-.126 - .017 * cos(clock - .4), .014 * cos(2 * clock - 1.2), .011 * sway),
     }
     legs = []
     for suffix, side, phase in (('.R', -1, t), ('.L', 1, (t + .5) % 1)):
@@ -137,7 +162,7 @@ def walk(t, rest):
         horizontal = (hip + offset - ankle).xy.length
         limit = ankle.z - hip.z + sqrt(max(0., reach * reach - horizontal * horizontal))
         offset.z = min(offset.z, limit) - max(0., .55 - abs(offset.z - limit)) ** 2 / 2.2
-        legs.append((suffix, hip, ankle, _FORWARD + _ACROSS * side * .115))
+        legs.append((suffix, hip, ankle, _FORWARD + _ACROSS * side * .032))
         _arms(rotations, suffix, side, tau * phase)
 
     for suffix, hip, ankle, pole in legs:

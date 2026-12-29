@@ -13,7 +13,7 @@
     <dt>Height</dt><dd>{Math.round(stats.height)} cm</dd>
   </dl>
 {/if}
-{#if stats?.animations}<p>The GLB includes the skeleton, animations and baked materials. The viewer adds studio lights and projects the original portrait onto the resting pose. Select Rig to see the joints in motion.</p>{/if}
+{#if stats?.animations}<p>The GLB includes the skeleton, body clips, facial shape keys and baked materials. The viewer blends expressions and gaze in real time. Select Rig to see the joints in motion.</p>{/if}
 <div class="files">
   <a href={study.assets + study.experience.model} download><Download size={16} /> Download GLB</a>
   {#if study.experience.original}<a href={repository + '/' + study.experience.original} target="_blank" rel="noreferrer">Original Blender scene <ArrowUpRight size={16} /></a>{/if}

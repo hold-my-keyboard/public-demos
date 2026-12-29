@@ -1,6 +1,6 @@
-"""The two half patterns unfold into leg tubes at the saddle."""
+"""Tailored front and seat arcs joined by an eight-panel saddle."""
 
-from math import cos, pi, sin, tau
+from math import acos, cos, pi, sin, tau
 from mathutils import Vector
 
 import bmesh
@@ -10,24 +10,34 @@ from wardrobe.geometry import Piece, bell, profile, ramp, steps
 from .hardware import plaque
 
 
-# Downward distance, outer silhouette, inside silhouette, depth centre, depth radius.
+# Depth from the chin, outer hip, inseam, front face and rear face.
 cut = profile([
-    (48, 13.5, 0, 0, 9.7),
-    (51, 14.6, 0, .1, 10.45),
-    (55, 16.5, 0, .45, 11.55),
-    (61, 18.7, 0, 1.05, 12),
-    (65, 19.45, 0, 1.25, 12.1),
-    (69, 19.75, 0, 1.24, 11.9),
-    (72, 19.6, 0, 1.1, 11.44),
-    (74, 19.4, .55, .95, 11),
-    (80, 18.9, 1.9, .56, 10),
-    (87, 18.4, 3.65, .5, 8.7),
-    (96, 18.1, 5.45, .1, 7.2),
-    (100, 18.2, 5.55, -.1, 7.25),
-    (104, 18.25, 5.9, .08, 7),
-    (107, 18.55, 6.45, .7, 7.35),
-    (110, 18.25, 6.8, 1.33, 6.95),
-    (113, 18, 7.35, 1.65, 6),
+    (48, 13.5, 0, -9.7, 9.7),
+    (51, 14.93, 0, -10.37, 10.85),
+    (55, 16.88, 0, -10.94, 12.71),
+    (59, 18.45, 0, -10.91, 14.72),
+    (63, 19.32, 0, -10.52, 15.58),
+    (66, 19.54, 0, -10.21, 15.07),
+    (69, 19.40, 0, -10.05, 13.81),
+    (72, 19.15, 0, -9.77, 11.92),
+    (75, 18.92, .68, -9.65, 10.52),
+    (79, 18.48, 1.39, -9.31, 9.82),
+    (86, 17.56, 2.68, -8.47, 8.64),
+    (93, 16.67, 3.74, -7.51, 7.33),
+    (98, 16.39, 4.32, -7.03, 6.85),
+    (102, 16.4, 4.52, -6.91, 6.83),
+    (105, 16.51, 4.84, -6.29, 7.10),
+    (108, 16.4, 5.2, -5.62, 7.38),
+    (113, 16, 6, -4.45, 7.12),
+])
+
+# At the rise, the rear dart rounds into the seat well before the front
+# opens. Reserve the last four segments on each side for the flat saddle.
+_bridge = pi * 8 / 9
+_rise = profile([
+    (48, pi/2, pi/2), (54, pi/2, 1.76), (59, 1.60, 2.00),
+    (63, 1.77, 2.09), (66, 1.98, 2.19), (69, 2.31, 2.40),
+    (72, _bridge, _bridge),
 ])
 
 
@@ -35,11 +45,11 @@ def folds(side, z, theta):
     # Slanted tensions radiate from the hip, knee and boot cuff.
     a = theta + pi / 2
     b = theta - pi / 2
-    dr = .07 * (sin(9 * theta + z / 7) + .5 * sin(23 * theta + z / 3))
-    dr += .22 * bell(a - .04, .09) * ramp(z, 68, 76) * (1 - ramp(z, 95, 104))
+    dr = .066 * (sin(9 * theta + z / 7) + .5 * sin(23 * theta + z / 3))
+    dr += .21 * bell(a - .04, .089) * ramp(z, 68, 76) * (1 - ramp(z, 95, 104))
     dr += .14 * bell(b + .02, .105) * ramp(z, 70, 78)
     for center, slope, amplitude, thickness in (
-            (67.5, -3.2, .39, 1.35), (71, -4, .46, 1.55), (74, -1.5, .26, 1.4),
+            (66.6, -3.3, .28, 1.13), (69.94, -4, .37, 1.23), (73.8, -1.5, .21, 1.4),
             (96, 2.4, .31, 1.25), (102, -1.75, .4, 1.2), (105.5, 1.6, .52, 1.3),
             (108, -1.3, .61, 1.25)):
         width = 1.3 if center > 90 else .81
@@ -48,38 +58,83 @@ def folds(side, z, theta):
         dr += amplitude * bell(a - pos, width) * (
             bell(k, thickness) - .75 * bell(k - 1.22 * thickness, thickness * .56))
     dr += .3 * bell(b, 1) * bell(z - 101, 6) * sin(1.6 * z - 3.4 * b + side)
-    dr += .45 * bell(b + .7, .85) * bell(z - 74 - 2 * b, 1.5)
-    return dr
+    seat = z - 73.4 + 1.35*b - .37*side + .51*sin(3.4*b - .42*side)
+    dr += bell(b - .37, .79) * (.24 * bell(seat - 1.32, 1.2) - .33 * bell(seat, .81))
+    dr += bell(b - .48, .65) * .13 * bell(seat - 3.7 + 1.88*b, .87)
+    dr += .11 * bell(b + .69, .86) * bell(z - 52.5, 3.5) * sin(12*b + .6*z + side*.24)
+    return dr * ramp(z, 48, 53) * ramp(z, 108.5, 104.7)
 
 
 def point(side, z, theta, loft=0):
-    outer, inner, mid, radius = cut(z)
-    inner = max(0, inner)
-    split = ramp(z, 56, 72) ** 2.3
-    # Bring the pattern ends together just below the seat.
-    width = (outer - inner) * .5
-    x = (1 - split) * outer * cos(theta * .5) + split * (inner + width * (1 + cos(theta)))
-    angle = theta * (.5 + split * .5)
-    y = mid + radius * sin(angle)
-    dr = folds(side, z, theta) * ramp(pi - abs(theta), .02, .35) + loft
-    shift = -.42 * side * ramp(z, 72, 100)
-    return Vector((side * (x + dr * cos(angle)), y + dr * sin(angle) + shift, -z))
+    outer, inner, front, back = cut(z)
+    mid = (front+back) * .5 - 1.1 * bell(z-63, 6.8)
+    radius = mid-front if theta < 0 else back-mid
+    if z < 72:
+        inner = 0
+        angle = _rise(z)[int(theta > 0)]
+        t = abs(theta) / _bridge
+        ratio = (cos(angle*t) - cos(angle)) / (1-cos(angle))
+        # Soften the centre seam without losing the rounded projection on
+        # either side. A narrow seam below the lumbar panel takes up slack.
+        eased = t + (1-t) * bell(1-t, .125) * ramp(z, 72, 66)
+        phase = angle * eased * (-1 if theta < 0 else 1)
+    else:
+        # The two upper patterns share a longitudinal strip at the inseam.
+        # Close its flat edge into an oval over the first few leg loops.
+        phase = theta
+        edge = cos(_bridge + (pi-_bridge)*ramp(z, 72, 75))
+        ratio = max(0, (cos(theta)-edge)/(1-edge))
+    x = inner + (outer-inner) * ratio
+    y = mid + radius * sin(phase)
+    y -= .25 * bell(x, .48) * bell(z-62, 6.5) * ramp(y, 6, 12)
+    y -= .42 * side * ramp(z, 72, 100)
+    dr = folds(side, z, phase) * ramp(x, .15, 2.1) * ramp(pi-abs(phase), .01, .31) + loft
+    return Vector((side * (x + dr * cos(phase)), y + dr * sin(phase), -z))
+
+
+def _rear_welt(detail, side, m):
+    # Cut the pocket across the upper seat. Solve for its pattern coordinate
+    # at each station so the dart and piping follow the expanding back panel.
+    def rear(x, z, loft):
+        arc = _rise(z)[1]
+        angle = acos(cos(arc) + x/cut(z)[0] * (1-cos(arc)))
+        return point(side, z, angle * _bridge / arc, loft)
+
+    def slit(t, d, loft):
+        bevel = ramp(abs(t), .95, 1)
+        return rear(8.62 + 4.97*t, 56.9 - .48*t + d, loft * (1-bevel) - .02*bevel)
+
+    span = [-1] + steps(-.95, .95, 24) + [1]
+    edges = [(-.6, 0), (-.45, .118), (-.19, .18), (-.06, .145),
+             (0, .047), (.095, .16), (.46, .122), (.61, -.04)]
+    detail.panel([[slit(t, d, r) for t in span] for d, r in edges], m.gabardine, reverse=side > 0)
+    detail.cord([slit(t, 0, .15) for t in span], m.welt, .082)
+    for d in (-.39, .36):
+        detail.stitches([slit(t, d, .149) for t in span], m.thread, .42, .016)
+    detail.cord([rear(7.88 + .67*t, 50.6 + 5.9*t, 0) for t in steps(0, 1, 18)], m.welt, .039)
 
 
 def main(m):
     body = Piece("Trousers | pressed fronts and saddle")
     detail = Piece("Trousers | braid and pocket welts")
-    z_grid = steps(48, 72, 40)[:-1] + steps(72, 113, 68)
-    angles = steps(-pi, pi, 68)
+    trunk = steps(48, 72, 44)
+    legs = steps(72, 113, 73)
+    z_grid = trunk[:-1] + legs
     for side in (-1, 1):
-        rows = [[point(side, z, t) for t in angles] for z in z_grid]
-        shade = [[1 - .29 * bell(z - 51, 1) - .44 * ramp(abs(t), 1.8, 3.14) * bell(z - 75, 12)
-                  - .28 * bell(z - 110, 1.5) - .15 * bell(t, .21) for t in angles] for z in z_grid]
-        body.panel(rows, m.gabardine, reverse=side < 0, shade=shade)
+        for levels, angles in ((trunk, steps(-_bridge, _bridge, 64)), (legs, steps(-pi, pi, 72))):
+            rows = [[point(side, z, t) for t in angles] for z in levels]
+            shade = [[1 - .29 * bell(z - 51, 1) - .33 * ramp(abs(t), 2, pi) * bell(z - 75, 10)
+                      - .28 * bell(z - 110, 1.5) - .15 * bell(t, .21) for t in angles] for z in levels]
+            body.panel(rows, m.gabardine, reverse=side < 0, shade=shade)
+
+        widths = {}
+        for z in z_grid:
+            centre = point(side, z, 0).y
+            for sign in (-1, 1):
+                widths[z, sign] = .01 / abs(point(side, z, .01*sign).y - centre)
 
         def braid(z, width, raise_by):
-            local_radius = cut(z)[-1] * (.5 + .5 * ramp(z, 56, 72) ** 2.3)
-            return point(side, z, width / local_radius, raise_by)
+            return point(side, z, width * widths[z, 1 if width > 0 else -1], raise_by)
 
         for mat, w, offset in ((m.welt, .91, .07), (m.braid, .46, .13)):
             rows = [[braid(z, u * w, offset * h)
@@ -96,6 +151,7 @@ def main(m):
                      m.welt, reverse=side < 0)
         detail.cord([slit(s, -.24) for s in pocket], m.rubber, .108)
         detail.stitches([slit(s, .55) for s in pocket], m.thread, .4, .022)
+        _rear_welt(detail, side, m)
         for sign in (-1, 1):
             seam = [point(side, z, sign * (pi - .018), .018) for z in steps(74, 111, 49)]
             detail.cord(seam, m.welt, .052)
@@ -105,10 +161,14 @@ def main(m):
     bm = bmesh.new()
     bm.from_mesh(mesh)
     bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=.0005)
+    saddle = [v for v in bm.verts if abs(v.co.x) < 3 and abs(v.co.z+72) < 3.5]
+    for _ in range(4):
+        bmesh.ops.smooth_vert(bm, verts=saddle, factor=.54, use_axis_x=True, use_axis_y=True, use_axis_z=True)
     bm.to_mesh(mesh)
     bm.free()
     flap = steps(50, 67, 25)
-    detail.cord([point(1, z, -pi + .2 * (1 - ramp(z, 64, 67)), .03) for z in flap], m.welt, .04)
+    detail.cord([point(1, z, -_bridge + .2 * (1 - ramp(z, 64, 67)), .03) for z in flap], m.welt, .04)
+    detail.cord([point(1, z, _bridge, .035) for z in steps(51, 68, 36)], m.welt, .042)
     detail.finish()
 
 

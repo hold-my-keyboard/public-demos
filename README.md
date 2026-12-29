@@ -8,9 +8,9 @@ The starting point is the left portrait on the [Nomos Asteron character board](d
 
 [Open the Blender scene](demos/captain/blender/scenes/captain.blend) · [Download the GLB](demos/captain/assets/captain.glb) · [Read the build notes](demos/captain/README.md)
 
-Choose **The Captain** in the gallery to open the [detail page](http://127.0.0.1:5173/captain) at the fitted portrait angle. Drag to orbit, scroll or pinch to zoom, and choose **Full body** to see the entire uniform. The picture icon toggles the source projection. **Before / After** locks the camera and splits the original portrait and the live mesh. Drag the handle, or focus the slider and use the arrow keys. Click **After · Projected** to compare against the independently lit model.
+Choose **The Captain** in the gallery to open the [detail page](http://127.0.0.1:5173/captain) at the fitted portrait angle. Drag to orbit, scroll or pinch to zoom, and choose **Full body** to see the entire uniform. The shirt icon reveals the fitted body underneath. Use the sun icon to rotate the studio lights or adjust brightness. **Before / After** aligns the live mesh with the supplied portrait. The source image appears on the left, and the right uses the same shaded model as the orbit view.
 
-The projection carries visible source detail onto the mesh near one angle. The profile, back, gloves, belt, trousers, and boots are reconstructed. 
+Choose a facial expression and adjust its strength while paused or during a movement. The face, hands and feet belong to one continuous skinned mesh. The fitted base layer stays on when the outer uniform is hidden.
 
 Select **Walk**, **Salute**, **Attention**, **Idle**, or **Look around** to animate the 25-bone skeleton. The clip panel includes pause, scrubbing, speed and a joint overlay. **Rest** returns to the matched camera. **All demos** returns to the gallery.
 

@@ -43,8 +43,51 @@ const movingJoints = {
   Walk: ['Thigh.R', 'Thigh.L', 'Shin.R', 'Shin.L']
 };
 
+test('the exported body extends to the feet and carries facial controls', () => {
+  const body = gltf.meshes.find(mesh => mesh.name.includes('continuous HM08'));
+  assert.ok(body);
+  const keys = body.extras.targetNames;
+  const surface = body.primitives.find(p => gltf.materials[p.material].name.startsWith('Skin |'));
+  const base = body.primitives.find(p => gltf.materials[p.material].name.startsWith('Base layer |'));
+  assert.ok(gltf.accessors[base.attributes.POSITION].min[1] < -1.45);
+  assert.ok(gltf.accessors[surface.attributes.POSITION].max[1] > .20);
+  for (const part of [surface,base]) {
+    assert.ok(part.attributes.JOINTS_0 != null && part.attributes.WEIGHTS_0 != null);
+  }
+  for (const name of ['Blink','Squint','Wide','Smile','Frown','Angry','Smirk','Focus','Surprise','Concern']) {
+    const target = surface.targets[keys.indexOf(name)];
+    assert.ok(target, name);
+    const displacement = gltf.accessors[target.POSITION];
+    assert.ok(displacement.max.some(v => v > .0001) || displacement.min.some(v => v < -.0001), name);
+  }
+  assert.ok(body.weights.every(weight => weight === 0));
+});
+
 test('the captain ships every motion exactly once', () => {
   assert.deepEqual(gltf.animations.map(clip => clip.name).sort(), Object.keys(movingJoints).sort());
+  const joints = gltf.skins[0].joints.map(index => gltf.nodes[index]);
+  for (const joint of joints) assert.ok(joint.extras.tailCm.every(Number.isFinite), joint.name);
+  assert.equal(joints.find(joint => joint.name === 'Curl').extras.role, 'curl');
+  assert.deepEqual(joints.find(joint => joint.name === 'Head').extras.tailCm, [0, 23, -1]);
+});
+
+test('the model carries its skin, twill and linen maps through export', () => {
+  const primitives = gltf.meshes.flatMap(mesh => mesh.primitives);
+  const textures = new Set();
+  for (const name of ['Skin | Captain', 'Cloth | Midnight twill', 'Cloth | Linen']) {
+    const index = gltf.materials.findIndex(mat => mat.name === name);
+    const mat = gltf.materials[index];
+    const pieces = primitives.filter(p => p.material === index);
+    assert.ok(pieces.length, name);
+    assert.ok(pieces.every(p => p.attributes.TEXCOORD_0 != null));
+    if (name.startsWith('Cloth')) assert.ok(pieces.every(p => p.attributes.COLOR_0 != null));
+    for (const map of [mat.pbrMetallicRoughness.baseColorTexture, mat.normalTexture]) {
+      const source = gltf.textures[map.index].source;
+      assert.ok(gltf.images[source].bufferView != null);
+      if (map === mat.pbrMetallicRoughness.baseColorTexture) textures.add(source);
+    }
+  }
+  assert.equal(textures.size, 3);
 });
 
 for (const clip of gltf.animations) {

@@ -12,15 +12,19 @@ from anatomy import sculpt
 from wardrobe.geometry import Piece, bell, ramp, steps
 
 
-def pattern():
-    points, corners, _ = sculpt.load_body()
+def wrist_coordinates(points):
     # Basis from the wrist, middle knuckle, and index-to-little knuckle span.
     wrist = (43.12, -11.62, -37.38)
-    x, y, d = ((points - wrist) @ np.array([
+    return (points - wrist) @ np.array([
         [.81949, .48365, .30744],
         [-.10488, .65397, -.74922],
         [.56342, -.58173, -.58664],
-    ])).T
+    ])
+
+
+def pattern():
+    points, corners, _ = sculpt.load_body()
+    x, y, d = wrist_coordinates(points).T
     keep = (d > -2.8) & (x * x + y * y < 9 ** 2)
     quads = corners[:, :, 0]
     quads = quads[keep[quads].all(axis=1)]
@@ -52,6 +56,13 @@ def curl(x, y, d, side):
         y += 2.24 * thumb
         d += 1.36 * thumb
     return Vector((x, y, -d + 1.49 * a * a * fold))
+
+
+def at_wrist(coords, side):
+    x, y, z = coords
+    angle = (.105 if side < 0 else .175) * ramp(-z, -1, 5)
+    return (side * (26 + x * cos(angle) + y * sin(angle) + .018 * z),
+            -2 + y * cos(angle) - x * sin(angle) + .11 * z, -67 + z)
 
 
 def make(side, m, glove):
@@ -114,10 +125,7 @@ def make(side, m, glove):
     for obj in (hand, trim.finish()):
         # Keep baked world coordinates, so the export needs no mirrored scales.
         for vert in obj.data.vertices:
-            x, y, z = vert.co
-            angle = (.105 if side < 0 else .175) * ramp(-z, -1, 5)
-            vert.co = (side * (26 + x * cos(angle) + y * sin(angle) + .018 * z),
-                       -2 + y * cos(angle) - x * sin(angle) + .11 * z, -67 + z)
+            vert.co = at_wrist(vert.co, side)
         if side < 0:
             obj.data.flip_normals()
         obj.data.update()

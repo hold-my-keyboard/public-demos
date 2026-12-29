@@ -52,13 +52,20 @@ def create(transform):
             bone('Hand'+suffix, wrist, knuckles, 'Forearm'+suffix)
             bone('Fingers'+suffix, knuckles, at(s*26, -4, -84), 'Hand'+suffix)
             thigh = at(s*9, 1, -62)
-            knee = at(s*12, -.42*s, -102)
-            ankle = at(s*14, 2-.42*s, -143)
+            knee = at(s*10.5, -.42*s, -102)
+            ankle = at(s*12.5, 2-.42*s, -143)
             bone('Thigh'+suffix, thigh, knee, 'Pelvis')
             bone('Shin'+suffix, knee, ankle, 'Thigh'+suffix)
-            bone('Foot'+suffix, ankle, at(s*15, -15, -149), 'Shin'+suffix)
+            bone('Foot'+suffix, ankle, at(s*12.5, -15-.42*s, -149), 'Shin'+suffix)
     finally:
         bpy.ops.object.mode_set(mode='OBJECT')
     data.display_type = 'STICK'
     rig.show_in_front = True
+    # glTF nodes carry joint origins only. Keep the actual tail for the
+    # overlay, including terminal bones and disconnected control chains.
+    for joint in rig.pose.bones:
+        p = joint.bone.tail_local
+        joint['tailCm'] = [p.x, p.z, -p.y]
+        joint['role'] = ('curl' if joint.name.startswith('Curl') else
+                         'corrective' if joint.name.startswith('Elbow') else 'body')
     return rig, pivots

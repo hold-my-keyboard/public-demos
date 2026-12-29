@@ -1,7 +1,8 @@
 <script>
   import { onMount } from 'svelte';
   import MotionDeck from './MotionDeck.svelte';
-  import { Box, Columns2, Maximize, Minimize, RotateCcw, Orbit, PersonStanding, ScanFace, Image, Pause, ChevronsLeftRight, Mouse, Cuboid, Rotate3d } from '@lucide/svelte';
+  import ExpressionDeck from './ExpressionDeck.svelte';
+  import { Box, Columns2, Maximize, Minimize, RotateCcw, Orbit, PersonStanding, ScanFace, Shirt, Sun, Pause, ChevronsLeftRight, Mouse, Cuboid, Rotate3d } from '@lucide/svelte';
 
   let { entry, updateStats } = $props();
   let study = $derived({
@@ -17,13 +18,19 @@
   let position = $state(42);
   let wire = $state(false);
   let spin = $state(false);
-  let projection = $state(true);
   let expanded = $state(false);
   let selected = $state('');
+  let expression = $state('Neutral');
+  let strength = $state(100);
   let elapsed = $state(0);
   let speed = $state(1);
   let playing = $state(false);
   let rig = $state(false);
+  let uniform = $state(true);
+  let lightPanel = $state(false);
+  let direction = $state(0);
+  let brightness = $state(100);
+  $effect(() => { api?.lighting(direction, brightness/100); });
   let compare = $derived(mode === 'compare');
 
   onMount(() => {
@@ -55,30 +62,40 @@
   }
   function change(next) {
     rotate(false);
-    if (selected) api.select('');
+    api?.select('');
+    expression = 'Neutral';
+    strength = 100;
     selected = '';
     playing = false;
+    lightPanel = false;
+    direction = 0;
+    brightness = 100;
     rig = false;
+    if (!uniform) api?.uniform(true);
+    uniform = true;
     api?.rig(false);
     mode = next;
     wire = false;
-    projection = true;
     api?.wireframe(false);
-    api?.projection(true);
     api?.reset(next);
   }
   function select(name) {
     if (!name) return change('portrait');
     selected = name;
     playing = true;
-    projection = false;
     api.select(name);
-    mode = name === 'Walk' || name === 'Attention' ? 'body' : 'drill';
-    api.reset(mode);
+    const next = name === 'Walk' || name === 'Attention' ? 'body' : name === 'Salute' ? 'drill' : 'portrait';
+    if (mode !== next) api.reset(next, true);
+    mode = next;
+  }
+  function express(name, amount) {
+    expression = name;
+    strength = amount;
+    api.express(name, amount/100);
   }
   function reframe() {
-    mode = mode === 'body' ? (selected ? 'drill' : 'portrait') : 'body';
-    api.reset(mode);
+    mode = mode === 'body' ? 'portrait' : 'body';
+    api.reset(mode, true);
   }
   function fullscreen() {
     if (document.fullscreenElement) document.exitFullscreen();
@@ -86,6 +103,7 @@
     else expanded = !expanded;
   }
   function keys(event) {
+    if (event.key === 'Escape') lightPanel = false;
     if (expanded && event.key === 'Escape' && !document.fullscreenElement) expanded = false;
   }
 </script>
@@ -94,7 +112,7 @@
 
 <div class={['stage', { expanded, moving: !!selected }]} bind:this={frame}>
 <div class={['viewer', { compare, body: mode === 'body' }]}>
-  <canvas bind:this={canvas} aria-label="Interactive character model" onpointerdown={() => rotate(false)}></canvas>
+  <canvas bind:this={canvas} aria-label="Interactive character model" onpointerdown={() => { rotate(false); lightPanel = false; }}></canvas>
   {#if !api}
     <img src={study.poster} alt="Blender render of the captain" class="poster" />
   {/if}
@@ -112,14 +130,7 @@
       <input type="range" min="0" max="100" bind:value={position} aria-label="Before and after split" />
       <div class="compare-key">
         <span>Before · Portrait</span>
-        {#if api}
-          <button title="Toggle portrait projection" aria-label="Comparison projection" aria-pressed={projection}
-            onclick={() => { projection = !projection; api.projection(projection); }}>
-            <Image size={15} /> After · {projection ? 'Projected' : 'Relit'}
-          </button>
-        {:else}
-          <span>After · Blender</span>
-        {/if}
+        <span>{api ? "After · Live 3D" : "After · Blender"}</span>
       </div>
     </div>
   {/if}
@@ -136,6 +147,13 @@
   </button>
   {#if !compare}
     {#if api}
+      {#if lightPanel}
+        <div class="glass lighting" role="group" aria-label="Studio lighting">
+          <label>Direction <input aria-label="Light direction" type="range" min="-180" max="180" bind:value={direction} /> <output>{direction}°</output></label>
+          <label>Brightness <input aria-label="Brightness" type="range" min="45" max="155" bind:value={brightness} /> <output>{brightness}%</output></label>
+          <button onclick={() => {direction=0; brightness=100;}}>Reset lighting</button>
+        </div>
+      {/if}
       <div class="glass tools">
         <button title={spin ? 'Pause rotation' : 'Auto-rotate'} aria-label="Auto-rotate" aria-pressed={spin} onclick={() => rotate(!spin)}>
           {#if spin}<Pause />{:else}<Orbit />{/if}
@@ -146,8 +164,14 @@
         <button title="Wireframe" aria-label="Wireframe" aria-pressed={wire} onclick={() => { wire = !wire; api.wireframe(wire); }}>
           <Cuboid />
         </button>
-        <button title={selected ? 'Return to Rest for portrait projection' : projection ? 'Disable portrait projection' : 'Enable portrait projection'} aria-label="Portrait projection" aria-pressed={projection} disabled={wire || !!selected} onclick={() => { projection = !projection; api.projection(projection); }}>
-          <Image />
+        {#if api.baseLayer}
+          <button title={uniform ? 'Show fitted base layer' : 'Show uniform'} aria-label="Base layer" aria-pressed={!uniform}
+            onclick={() => { uniform = !uniform; api.uniform(uniform); }}>
+            <Shirt />
+          </button>
+        {/if}
+        <button title="Studio lighting" aria-label="Studio lighting" aria-pressed={lightPanel} onclick={() => lightPanel = !lightPanel}>
+          <Sun />
         </button>
         <span></span>
         <button title="Reset view" aria-label="Reset view" onclick={() => change('portrait')}><RotateCcw /></button>
@@ -165,12 +189,15 @@
     onrate={rate => { speed = rate; api.rate(rate); }}
     onseek={time => { playing = false; api.seek(time); }}
     onrig={() => { rig = !rig; api.rig(rig); }} />
+  <ExpressionDeck expressions={api.expressions} selected={expression} {strength} change={express}/>
 {/if}
 </div>
 
 <div class="hints">
   {#if compare}
     <span><ChevronsLeftRight size={17} /> Drag the slider to compare</span>
+  {:else if rig}
+    <span><b class="body-key"></b> Skeleton</span><span><b class="hair-key"></b> Hair</span><span><b class="joint-key"></b> Elbow guides</span>
   {:else if api}
     <span><Rotate3d size={17} /> Drag to rotate</span>
     <i></i>
@@ -187,7 +214,7 @@
     isolation: isolate;
     container-type: size;
     overflow: hidden;
-    height: clamp(480px, calc(100svh - 260px), 870px);
+    height: clamp(460px, calc(100svh - 310px), 870px);
     background: radial-gradient(ellipse 75% 72% at 53% 42%, #929190 0%, #6b6b6c 49%, #424345 88%, #38393c);
     border-radius: 18px;
     color: white;
@@ -197,7 +224,7 @@
   .viewer.compare { background: #999699; }
   .stage.expanded { position: fixed; inset: 0; width: 100vw; height: 100dvh; z-index: 20; display: flex; flex-direction: column; background: var(--bg); }
   .expanded .viewer { flex: 1; height: auto; border-radius: 0; }
-  .expanded :global(.deck) { width: min(96vw, 780px); margin: 10px auto; }
+  .expanded :global(.deck), .expanded :global(.expressions) { width: min(96vw, 780px); margin: 6px auto; }
   .viewer::after {
     position: absolute;
     inset: 0;
@@ -232,6 +259,15 @@
   .tools .framing { width: auto; padding: 0 12px 0 8px; font-size: 13px; font-weight: 650; gap: 5px; white-space: nowrap; }
   .tools :global(svg) { width: 19px; height: 19px; }
   .tools span { margin: 0 3px; height: 18px; width: 1px; background: #fff4; }
+  .lighting { bottom: calc(var(--inset) + 64px); left: 50%; transform: translateX(-50%); width: min(330px,95%); padding: 16px 17px 8px; border-radius: 16px; font-size: 13px; }
+  .lighting label { display: grid; align-items: center; grid-template-columns: 76px 1fr 43px; gap: 6px; margin-bottom: 6px; }
+  .lighting input { min-width: 0; width: 100%; accent-color: #ff865e; }
+  .lighting output { text-align: right; }
+  .lighting button { margin: auto; padding: 4px 14px; }
+  .hints b { width: 8px; height: 8px; border-radius: 2px; }
+  .body-key { background: #ffc07e; }
+  .hair-key { background: #68e3da; }
+  .joint-key { background: #e0aaff; }
   .tools [aria-pressed=true] { background: #ffffff1f; color: #ff865e; }
   .hints, .hints span { display: flex; align-items: center; justify-content: center; gap: 8px; }
   .hints { margin-top: 16px; font-size: 13px; color: var(--hint); font-weight: 550; gap: 14px; }
@@ -247,10 +283,7 @@
   .split input::-moz-range-thumb { width: 1px; height: 100%; }
   .split:focus-within .line i { outline: 2px solid #fb612e; }
   .compare-key { position: absolute; bottom: var(--inset); left: var(--inset); right: var(--inset); display: flex; justify-content: space-between; pointer-events: none; }
-  .compare-key span, .compare-key button { display: flex; align-items: center; background: #191a1acc; font-size: 12px; font-weight: 600; border-radius: 18px; padding: 8px 13px; }
-  .compare-key button { pointer-events: auto; }
-  .compare-key button:hover { background: #222; }
-  .compare-key button[aria-pressed=true] :global(svg) { color: #ff865e; }
+  .compare-key span { display: flex; align-items: center; background: #191a1acc; font-size: 12px; font-weight: 600; border-radius: 18px; padding: 8px 13px; }
   @media(max-width: 950px) { .viewer {height: clamp(520px, 91vw, 75svh);} }
   @media(max-width: 600px) {
     .viewer { height: 117vw; --inset: 12px; border-radius: 13px; }
@@ -261,4 +294,5 @@
     .tools .framing { padding: 0 8px; font-size: 12px; }
     .enlarge { height: 39px; width: 39px; }
   }
+  @media(max-width: 365px) { .tools button { width: 30px; } .tools .framing { padding: 0 4px; } }
 </style>

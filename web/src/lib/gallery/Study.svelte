@@ -64,9 +64,14 @@
           <li><strong>{step[0]}</strong><p>{step[1]}</p></li>
         {/each}
       </ol>
-      {#if study.code}
-        <a href={repository + '/' + study.code.path} target="_blank" rel="noreferrer">{study.code.label} <ArrowUpRight size={16} /></a>
-      {/if}
+      <div class="workflow-links">
+        {#if study.buildNotes}
+          <a href={repository + '/' + study.buildNotes} target="_blank" rel="noreferrer">Full build notes <ArrowUpRight size={16} /></a>
+        {/if}
+        {#if study.code}
+          <a href={repository + '/' + study.code.path} target="_blank" rel="noreferrer">{study.code.label} <ArrowUpRight size={16} /></a>
+        {/if}
+      </div>
     </details>
     {/if}
     {#if Details}
@@ -113,6 +118,7 @@
   ol { padding: 0 0 0 24px; margin: 0; }
   ol li { padding-left: 7px; }
   ol li::marker { font: 500 13px var(--mono); color: var(--flame); }
+  .workflow-links { display: flex; gap: 0 22px; flex-wrap: wrap; }
   a { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; font-size: 14px; margin: 9px 0 23px; }
   dialog { background: none; border: 0; max-width: 94vw; padding: 0; overflow: visible; }
   dialog img { width: min(94vw,1664px,164vh); height: auto; display: block; border-radius: 14px; }

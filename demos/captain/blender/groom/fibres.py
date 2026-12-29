@@ -13,13 +13,16 @@ def _strand_maps():
     x = u + .0035*np.sin(t + 14*np.pi*u) + .0021*np.sin(2*t-36*np.pi*u)
     x += .0011*np.sin(3*t+46*np.pi*u) + .00042*np.cos(5*t+200*np.pi*u)
     pigment = np.zeros_like(x)
-    for n,amplitude in ((27,.18),(100,.18),(236,.22),(550,.33),(932,.15)):
+    for n,amplitude in ((18,.09),(58,.13),(129,.21),(274,.29),(530,.24)):
         lane = rng.normal(size=n)
         pigment += amplitude*np.interp(x, np.arange(n)/n, lane, period=1)
-    streak = np.clip(1+pigment, .25, 2.7)
-    colour = np.clip(streak[...,None]*np.array([.096,.076,.068]), 0, 1)
-    slope = np.gradient(pigment, axis=1)*1.37
-    normal = np.stack((-slope, -.05*np.gradient(pigment,axis=0), np.ones_like(x)), axis=-1)
+    # Soft periodic root occlusion keeps the tucked ends of the knot and
+    # the hairline dark while leaving mid-length fibre colour intact.
+    fullness = 1 - np.exp(-6*np.sin(.5*t)**2)
+    streak = np.clip(1+pigment, .35, 2.1)*(.67+.33*fullness)
+    colour = streak[...,None]*np.array([.113,.089,.081])
+    slope = (np.roll(pigment,1,axis=1)-np.roll(pigment,-1,axis=1))*(.41+.58*fullness)
+    normal = np.stack((slope, -.07*np.gradient(pigment,axis=0), np.ones_like(x)), axis=-1)
     normal = .5 + .5*normal/np.linalg.norm(normal, axis=-1, keepdims=True)
     return colour,normal
 
@@ -44,14 +47,20 @@ def material(label, detail=False):
     tree = mat.node_tree
     nodes = tree.nodes
     bsdf = nodes.get('Principled BSDF')
-    bsdf.inputs['Roughness'].default_value = .55 if detail else .66
-    bsdf.inputs['Specular IOR Level'].default_value = .12 if detail else .075
+    bsdf.inputs['Roughness'].default_value = .69 if detail else .70
+    bsdf.inputs['Specular IOR Level'].default_value = .067 if detail else .049
     if detail:
         paint = nodes.new('ShaderNodeVertexColor')
         paint.layer_name = 'Tone'
         paint.location = (-455,350)
         tree.links.new(paint.outputs['Color'],bsdf.inputs['Base Color'])
     else:
+        bsdf.inputs['Anisotropic'].default_value = .48
+        across = nodes.new('ShaderNodeTangent')
+        across.direction_type = 'UV_MAP'
+        across.uv_map = 'Sweep'
+        across.location = (-435,-205)
+        tree.links.new(across.outputs['Tangent'],bsdf.inputs['Tangent'])
         tint,relief = _strand_maps()
         paint = _map(nodes,tint,'Espresso melanin','sRGB')
         paint.location = (-580,350)

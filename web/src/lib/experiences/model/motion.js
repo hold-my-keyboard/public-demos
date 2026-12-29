@@ -1,39 +1,56 @@
 import * as THREE from 'three';
 
 function boneGuide(model) {
-  const skeleton = new THREE.SkeletonHelper(model);
-  skeleton.material.depthTest = false;
-  skeleton.material.transparent = true;
-  skeleton.material.depthWrite = false;
-  skeleton.material.allowOverride = false;
-  skeleton.renderOrder = 10;
-  skeleton.setColors(new THREE.Color(0xff7c43), new THREE.Color(0xffe2ac));
-  const joints = new THREE.BufferGeometry();
-  const points = new THREE.BufferAttribute(new Float32Array(skeleton.bones.length * 3), 3);
-  joints.setAttribute('position', points);
-  const markers = new THREE.Points(joints, new THREE.PointsMaterial({
-    color: 0xffdda2, size: 7, sizeAttenuation: false, transparent: true,
-    depthTest: false, depthWrite: false, allowOverride: false
-  }));
-  markers.frustumCulled = false;
-  markers.renderOrder = 11;
+  // Bone ends are stored in Blender rest coordinates. Transform both ends
+  // from each bone's own local frame, independent of its parent links.
+  const links = [];
+  model.updateMatrixWorld(true);
+  model.traverse(bone => {
+    if (!bone.isBone) return;
+    const { tailCm, role } = bone.userData;
+    if (tailCm) {
+      links.push({ bone, tail: bone.worldToLocal(new THREE.Vector3(...tailCm)), role });
+    } else {
+      for (const child of bone.children) {
+        if (child.isBone) links.push({ bone, tail: child.position.clone(), role: 'body' });
+      }
+    }
+  });
   const overlay = new THREE.Group();
-  overlay.add(skeleton, markers);
-  overlay.visible = false;
-  function update() {
-    if (!overlay.visible) return;
-    skeleton.bones.forEach((bone, i) => {
-      const m = bone.matrixWorld.elements;
-      points.setXYZ(i, m[12], m[13], m[14]);
-    });
-    points.needsUpdate = true;
+  const geometry = new THREE.BufferGeometry();
+  const coords = new THREE.BufferAttribute(new Float32Array(links.length*6), 3);
+  const colors = [];
+  for (const {role} of links) {
+    const tint = new THREE.Color(role === 'curl' ? 0x68e3da : role === 'corrective' ? 0xe0aaff : 0xffc07e);
+    colors.push(...tint.toArray(), ...tint.toArray());
   }
+  geometry.setAttribute('position', coords);
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors,3));
+  const style = { depthTest:false, depthWrite:false, transparent:true, allowOverride:false, vertexColors:true };
+  const lines = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial(style));
+  const dots = new THREE.Points(geometry, new THREE.PointsMaterial({ ...style, size:7, sizeAttenuation:false }));
+  lines.frustumCulled = dots.frustumCulled = false;
+  lines.renderOrder = 10;
+  dots.renderOrder = 11;
+  overlay.add(lines, dots);
+  overlay.visible = false;
+  const p = new THREE.Vector3();
   return {
-    overlay, update,
+    overlay,
+    update() {
+      if (!overlay.visible) return;
+      links.forEach(({bone, tail}, i) => {
+        p.setFromMatrixPosition(bone.matrixWorld);
+        coords.setXYZ(i*2, p.x,p.y,p.z);
+        p.copy(tail).applyMatrix4(bone.matrixWorld);
+        coords.setXYZ(i*2+1, p.x,p.y,p.z);
+      });
+      coords.needsUpdate = true;
+    },
     dispose() {
-      skeleton.dispose();
-      joints.dispose();
-      markers.material.dispose();
+      geometry.dispose();
+      lines.material.dispose();
+      dots.material.dispose();
     }
   };
 }
@@ -119,6 +136,9 @@ export function createMotion(scene, model, animations, floor, onTime) {
   return {
     clips, select,
     get active() { return Boolean(action); },
+    get name() { return action?.getClip().name; },
+    get time() { return action?.time ?? 0; },
+    get speed() { return rate; },
     get playing() { return Boolean(action && !action.paused); },
     pause(value) {
       if (!action) return;

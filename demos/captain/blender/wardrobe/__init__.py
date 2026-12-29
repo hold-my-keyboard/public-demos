@@ -13,12 +13,10 @@ def _pose_shoulder(garment):
     for vertex in garment.data.vertices:
         x, y, z = vertex.co
         stop = 45 + 13 * ramp(-x, 16, 20)
-        weight = ramp(-x, 6, 15) * ramp(-z, stop, 27)
-        near = ramp(x, 11, 23) * ramp(-z, stop, 27)
-        arm = ramp(x, 17, 22) * ramp(-z, 11, 16) * ramp(-z, 38, 22)
-        twist = ramp(-z, 8, 22) * ramp(-z, 43, 26) * ramp(abs(x), 13, 4)
-        vertex.co = (x + 2.96 * weight - 1.47*near - .98*arm - 1.67*twist,
-                     y, z + 2.21 * weight + .39*near)
+        weight = ramp(-x, 6, 15) * ramp(-z, stop, 12)
+        near = ramp(x, 11, 23) * ramp(-z, stop, 12)
+        vertex.co = (x + 1.67 * weight - .94*near,
+                     y, z + 1.22 * weight + .39*near)
     garment.data.update()
 
 
@@ -33,10 +31,10 @@ def build():
         russet=swatch("Cloth | Russet thread", "bf5945", .76),
         thread=swatch("Cloth | Slate thread", "545765", .72),
         light_thread=swatch("Cloth | Silk thread", "b9a692", .67),
-        ceramic=swatch("Armor | Porcelain", "e7ddc9", .49, .08),
+        ceramic=swatch("Armor | Porcelain", "e0d5c9", .71, .02),
         gunmetal=swatch("Armor | Gunmetal", "403e3e", .37, .59),
         steel=swatch("Armor | Brushed steel", "9b958d", .41, .68),
-        light=swatch("Lights | Ion", "8ff6ff", .24, emission=1.8),
+        light=swatch("Lights | Ion", "80e3fa", .29, emission=.88),
     )
     collar(m)
     for piece in (tunic(m), sleeves(m), pauldrons(m)):

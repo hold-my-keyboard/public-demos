@@ -62,16 +62,19 @@ def _legs(x, y, z):
         foot = ramp(d + 2 * ramp(-y, 1, 10), 140, 146)
         return {"Thigh" + side: thigh, "Shin" + side: 1 - thigh - foot,
                 "Foot" + side: foot}
-    # Taper the shared crotch influence before the trouser legs separate.
-    width = 3.1 - 2.8 * ramp(d, 68, 75)
+    # Pin the waistband and lumbar panel to the pelvis. Forward flexion
+    # picks up the hip before the lower seat, leaving room for the fold.
+    outer = ramp(abs(x), 1, 16.5)
+    release = 7 * outer - 4.2 * ramp(y, 3, 12) + 1.8 * ramp(-y, 2, 8)
+    thigh = ramp(d + release, 60, 81)
+    # Both thighs share the fabric under the saddle, then hand over to
+    # their own inseam as the two leg tubes clear one another.
+    width = 5.6 - 4.7 * ramp(d, 69, 78)
     left = ramp(x, -width, width)
-    thigh = ramp(d + 7 * ramp(abs(x), 0, 14), 61, 79)
     return {"Pelvis": 1 - thigh, "Thigh.L": left * thigh, "Thigh.R": (1 - left) * thigh}
 
 
 def _field(name):
-    if name.startswith("Captain • face"):
-        return _head
     if name.startswith("Tendrils and flyaways"):
         def curls(x, y, z):
             root = ramp(-x, 3.8, 5.1) * ramp(-y, 5, 6.8) * ramp(z, 16.3, 12)
@@ -96,19 +99,31 @@ def _field(name):
     return "Head"
 
 
-def bind(objects, armature):
+def _anatomy(vertex, inverse, arm):
+    if vertex.co.z > -7.5:
+        return _head(*vertex.co)
+    x, y, z = inverse @ vertex.co
+    if arm:
+        return _glove(x, y, z) if z < -66.5 else _upper(x, y, z, sleeve=True)
+    return _legs(x, y, z) if z < -48 else _upper(x, y, z)
+
+
+def bind(objects, armature, transform):
     """Bind generated mesh objects without changing their authored transforms."""
     for obj in objects:
         if obj.type != 'MESH':
             continue
-        field = _field(obj.name)
+        arms = obj.data.attributes.get("arm")
+        inverse = transform.inverted()
+        field = _anatomy if arms else _field(obj.name)
         vertices = obj.data.vertices
         if isinstance(field, str):
             obj.vertex_groups.new(name=field).add(range(len(vertices)), 1, 'REPLACE')
         else:
             groups = {}
             for vertex in vertices:
-                for name, weight in field(*vertex.co).items():
+                weights = field(vertex, inverse, arms.data[vertex.index].value > .53) if arms else field(*vertex.co)
+                for name, weight in weights.items():
                     if weight > 0:
                         if name not in groups:
                             groups[name] = obj.vertex_groups.new(name=name)

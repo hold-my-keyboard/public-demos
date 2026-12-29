@@ -2,10 +2,11 @@
   "number": 1,
   "title": "The Captain",
   "category": "Character art",
-  "summary": "A portrait turned into a full-body 3D character. Compare the likeness, inspect the rig and try five animations.",
-  "introduction": "How close can a real-time 3D character get to a single portrait? Start with the captain on the left of the original board, then orbit the model and try the movements.",
+  "summary": "One portrait, a complete character and five motions. Try different expressions while she moves.",
+  "introduction": "Drag to turn the captain. Choose a movement and change her expression as she walks or salutes. The shirt icon reveals the fitted base layer under her uniform.",
   "tools": ["Python", "Blender", "Three.js"],
   "code": { "path": "tree/main/demos/captain/blender", "label": "Explore the Python source" },
+  "buildNotes": "blob/main/demos/captain/README.md",
   "cover": "portrait.webp",
   "source": "Nomos Asteron · Capitaine humaine",
   "board": "board.png",
@@ -24,10 +25,12 @@
     "crop": { "x": 44, "y": 143, "size": 512, "width": 1664, "height": 832 }
   },
   "steps": [
-    ["Fit the portrait", "The eyes, mouth, nose and ear anchor an orthographic camera. Python reshapes the jaw, cheeks and brow of a MakeHuman base mesh in headless Blender."],
+    ["Fit the portrait", "The eyes, mouth, nose and ear set the camera angle. A Python script inside Blender measures the distance between facial landmarks and their positions in the portrait, then spreads each correction across nearby vertices of a MakeHuman mesh."],
+    ["Bake the skin", "Colour from the portrait follows the face through a UV map. The visible cheek and ear guide the reconstructed side. A second map gives the scar, eyelids and ear folds relief when the light moves."],
     ["Build the hair", "Curved guides sweep from the hairline into a coiled bun. Tapered ribbons form the fine strands, flyaways and loose curls."],
-    ["Tailor the uniform", "Cross sections define the tunic, collar and sleeves. The red chevrons, seams and shoulder plates follow those surfaces. The unseen gloves, trousers and boots are an interpretation."],
+    ["Tailor the uniform", "The seams, folded placket and stitched chevrons follow the tunic panels. Five cloth samples from the reference supply the texture spectrum for a new seamless twill. Short ray casts shade recesses under the trim. The uniform fits over a single connected body from head to toes. The unseen gloves, trousers and boots are an interpretation."],
     ["Animate the captain", "Python solves each leg from heel strike through toe-off. The saluting hand follows a curved path to the temple. Blender bakes the movement into joint rotations at 30 frames per second. Two spring-driven bones let the loose curl follow her head."],
-    ["Light the model", "The skin uses a texture baked from the portrait. A second projection preserves detail near the original camera angle. Move the camera or play a clip to see the model under studio lights."]
+    ["Shape the expressions", "Blender shape keys lift the cheeks, pull the lip corners, move the brows and close the eyelids. The viewer blends each expression with eye movements and blinks."],
+    ["Export and compare", "Headless Blender saves the editable scene, animated GLB, camera settings and preview. Three.js lights the same mesh at every angle. Before / After locks the camera so you can compare the live render with the original portrait."]
   ]
 }

@@ -110,7 +110,7 @@ def animate():
     from motion import actions
     rig, rest = skeleton.create(body_transform())
     meshes = [obj for obj in bpy.context.scene.objects if obj.type == 'MESH']
-    weights.bind(meshes, rig)
+    weights.bind(meshes, rig, body_transform())
     for obj in meshes:
         obj.parent = rig
     actions.bake(rig, rest)
@@ -178,7 +178,9 @@ def export_glb(output):
                                   export_draco_normal_quantization=12,
                                   export_draco_texcoord_quantization=14,
                                   export_apply=False, export_vertex_color='MATERIAL',
-                                  export_skins=True, export_animations=True,
+                                  export_skins=True, export_animations=True, export_extras=True,
+                                  export_morph=True, export_morph_normal=True,
+                                  export_morph_animation=False, export_try_sparse_sk=True,
                                   export_animation_mode='ACTIONS', export_anim_single_armature=True,
                                   export_anim_slide_to_zero=True, export_force_sampling=True,
                                   export_cameras=False, export_lights=False, export_yup=True)
@@ -201,14 +203,17 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.preferences.filepaths.save_version = 0
     rig = None
-    section('01 • Portrait', face, args.study / 'board.png')
+    section('01 • Anatomy', face, args.study / 'board.png', None if args.face_only else body_transform())
     if not args.face_only:
         import groom, wardrobe
+        from wardrobe import textile
         section('02 • Groom', groom.build)
         pose(section('03 • Tunic', wardrobe.build))
         if not args.portrait:
             import attire
             pose(section('04 • Field kit', attire.build))
+        textile.dress(bpy.context.scene.objects, args.study / 'board.png')
+        if not args.portrait:
             rig = animate()
     stage()
     if args.blend:

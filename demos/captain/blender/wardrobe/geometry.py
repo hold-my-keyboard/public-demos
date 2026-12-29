@@ -52,22 +52,6 @@ def swatch(name, hex_color, roughness, metal=0, emission=0):
     tint.layer_name = "Dye"
     tint.location = (-450, 320)
     material.node_tree.links.new(tint.outputs['Color'], ports['Base Color'])
-    if name.startswith("Cloth | "):
-        # Use centimetre-scaled grain so collar, jacket and trousers share
-        # a thread density in Cycles. The viewer supplies its own weave.
-        tree = material.node_tree
-        coord = tree.nodes.new('ShaderNodeTexCoord')
-        noise = tree.nodes.new('ShaderNodeTexNoise')
-        bump = tree.nodes.new('ShaderNodeBump')
-        coord.location, noise.location, bump.location = (-950, 0), (-720, 0), (-450, 0)
-        noise.inputs['Scale'].default_value = 15
-        noise.inputs['Detail'].default_value = 2.3
-        noise.inputs['Roughness'].default_value = .62
-        bump.inputs['Strength'].default_value = .42
-        bump.inputs['Distance'].default_value = .034
-        tree.links.new(coord.outputs['Object'], noise.inputs['Vector'])
-        tree.links.new(noise.outputs['Fac'], bump.inputs['Height'])
-        tree.links.new(bump.outputs['Normal'], ports['Normal'])
     return material
 
 
