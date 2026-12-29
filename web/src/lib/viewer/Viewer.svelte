@@ -159,7 +159,7 @@
     position: absolute;
     inset: 0;
     content: '';
-    box-shadow: inset 0 0 0 1px #13161b1f;
+    box-shadow: inset 0 0 0 1px var(--viewer-ring);
     border-radius: inherit;
     pointer-events: none;
   }
@@ -191,8 +191,8 @@
   .tools span { margin: 0 3px; height: 18px; width: 1px; background: #fff4; }
   .tools [aria-pressed=true] { background: #ffffff1f; color: #ff865e; }
   .hints, .hints span { display: flex; align-items: center; justify-content: center; gap: 8px; }
-  .hints { margin-top: 16px; font-size: 13px; color: #676866; font-weight: 550; gap: 14px; }
-  .hints i { height: 3px; width: 3px; border-radius: 50%; background: #92928f; }
+  .hints { margin-top: 16px; font-size: 13px; color: var(--hint); font-weight: 550; gap: 14px; }
+  .hints i { height: 3px; width: 3px; border-radius: 50%; background: var(--hint-dot); }
   .split, .before, .split input { position: absolute; inset: 0; }
   .before { background: #999699; clip-path: inset(0 calc(100% - var(--divider)) 0 0); }
   .crop { position: absolute; width: 100cqmin; height: 100cqmin; left: 50%; top: 50%; transform: translate(-50%, -50%); overflow: hidden; }

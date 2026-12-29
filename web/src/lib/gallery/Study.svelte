@@ -21,7 +21,7 @@
     <p class="intro">{study.introduction}</p>
     <ul class="stack" aria-label="Tools">
       {#each study.tools as tool}
-        <li><Icon icon={tool} color={tool.title === 'Three.js' ? '#222' : '#' + tool.hex} size={16} />{tool.title}</li>
+        <li><Icon icon={tool} color={tool.title === 'Three.js' ? 'currentColor' : '#' + tool.hex} size={16} />{tool.title}</li>
       {/each}
     </ul>
     <div class="source">
@@ -79,15 +79,15 @@
   main { display: grid; grid-template-columns: minmax(0, 1.58fr) minmax(360px, 1fr); gap: clamp(44px,5.4vw,96px); align-items: start; }
   section { position: sticky; top: 32px; }
   article { padding-top: 15px; max-width: 540px; }
-  .eyebrow { font: 500 12px var(--mono); display: flex; align-items: center; gap: 15px; text-transform: uppercase; letter-spacing: .075em; color: #71716c; }
+  .eyebrow { font: 500 12px var(--mono); display: flex; align-items: center; gap: 15px; text-transform: uppercase; letter-spacing: .075em; color: var(--eyebrow); }
   .eyebrow span { color: var(--flame); display: flex; gap: 10px; align-items: center; }
   .eyebrow span::before { content: ''; width: 24px; height: 2px; background: currentColor; }
-  .eyebrow b { font-weight: 400; color: #a8a8a3; }
+  .eyebrow b { font-weight: 400; color: var(--slash); }
   h1 { font-size: clamp(50px, 4.75vw, 82px); margin: 17px 0; line-height: 1.07; letter-spacing: -.066em; font-weight: 750; }
-  p { color: #555653; font-size: 15px; line-height: 1.6; margin: 6px 0 12px; }
+  p { color: var(--muted); font-size: 15px; line-height: 1.6; margin: 6px 0 12px; }
   .intro { font-size: clamp(16px,1.19vw,20px); line-height: 1.62; margin: 0; letter-spacing: -.012em; }
   .stack { display: flex; gap: 9px; padding: 0; margin: 23px 0 31px; flex-wrap: wrap; }
-  .stack li { display: flex; gap: 8px; align-items: center; border-radius: 7px; font-size: 13px; font-weight: 650; background: #edede9; padding: 7px 11px; }
+  .stack li { display: flex; gap: 8px; align-items: center; border-radius: 7px; font-size: 13px; font-weight: 650; background: var(--pill); padding: 7px 11px; }
   .source, details { border-top: 1px solid var(--line); }
   .source { padding: 24px 0; }
   h2, summary { margin: 0; font-size: 18px; font-weight: 720; letter-spacing: -.035em; }
@@ -98,7 +98,7 @@
   .board img { width: 100%; height: auto; display: block; transition: transform .2s ease; }
   .board:hover img { transform: scale(1.02); }
   .board i, dialog button { position: absolute; display: grid; place-items: center; background: #20252dba; border: 1px solid #ffffff45; width: 32px; height: 32px; right: 11px; bottom: 10px; color: white; border-radius: 50%; }
-  .caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-top: 10px; font-size: 13px; color: #676862; }
+  .caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-top: 10px; font-size: 13px; color: var(--muted-2); }
   details { padding: 0; }
   details:last-child { border-bottom: 1px solid var(--line); }
   summary { list-style: none; padding: 20px 0; cursor: pointer; }

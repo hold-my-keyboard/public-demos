@@ -1,18 +1,70 @@
 :root {
+  color-scheme: light;
+  --bg: #f8f8f5;
+  --ink: #1d1e1c;
+  --surface: #faf9f6;
+  --pill: #edede9;
   --flame: #da411a;
+  --focus: #f87246;
   --line: #dcdcd6;
+  --muted: #555653;
+  --muted-2: #676862;
+  --eyebrow: #71716c;
+  --slash: #a8a8a3;
+  --hint: #676866;
+  --hint-dot: #92928f;
+  --viewer-ring: #13161b1f;
+  --backdrop: #0c1015bd;
   --mono: 'IBM Plex Mono', monospace;
-  background: #f8f8f5;
-  color: #1d1e1c;
+  background: var(--bg);
+  color: var(--ink);
   font-family: 'Manrope Variable', sans-serif;
   -webkit-font-smoothing: antialiased;
 }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --bg: #111211;
+    --ink: #f1f1ec;
+    --surface: #1a1b19;
+    --pill: #232421;
+    --flame: #f45d36;
+    --focus: #ff7e57;
+    --line: #2c2e2a;
+    --muted: #b0b1ab;
+    --muted-2: #94968f;
+    --eyebrow: #9a9c95;
+    --slash: #595b55;
+    --hint: #969891;
+    --hint-dot: #5b5d57;
+    --viewer-ring: #ffffff1c;
+    --backdrop: #05070ad6;
+  }
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #111211;
+  --ink: #f1f1ec;
+  --surface: #1a1b19;
+  --pill: #232421;
+  --flame: #f45d36;
+  --focus: #ff7e57;
+  --line: #2c2e2a;
+  --muted: #b0b1ab;
+  --muted-2: #94968f;
+  --eyebrow: #9a9c95;
+  --slash: #595b55;
+  --hint: #969891;
+  --hint-dot: #5b5d57;
+  --viewer-ring: #ffffff1c;
+  --backdrop: #05070ad6;
+}
 * { box-sizing: border-box; }
-body { margin: 0; }
+body { margin: 0; background: var(--bg); color: var(--ink); }
 a { text-decoration: none; color: inherit; }
 a:hover { color: var(--flame); }
 button { font: inherit; color: inherit; border: none; padding: 0; background: none; cursor: pointer; }
-:focus-visible { outline: 3px solid #f87246; outline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 svg { flex-shrink: 0; }
-dialog::backdrop { background: #0c1015bd; backdrop-filter: blur(7px); }
+dialog::backdrop { background: var(--backdrop); backdrop-filter: blur(7px); }
 body:has(dialog[open]), body:has(.expanded) { overflow: hidden; }

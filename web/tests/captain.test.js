@@ -62,5 +62,19 @@ test('the production study renders a mesh, changes camera, and compares against 
   await page.getByRole('dialog').getByRole('link').click();
   await page.waitForURL('**/?demo=captain', { timeout: 5000 });
   assert.equal(new URL(page.url()).searchParams.get('demo'), 'captain');
+
+  // Verify OS color-scheme tracking and manual theme toggle.
+  await page.emulateMedia({ colorScheme: 'light' });
+  const lightBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  const darkBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  assert.notEqual(lightBg, darkBg, 'OS dark mode must switch the page background');
+  await page.getByRole('button', { name: 'Theme: OS default' }).click();
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
+  assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), lightBg);
+  await page.getByRole('button', { name: 'Theme: Light' }).click();
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
+  assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), darkBg);
+
   assert.deepEqual(errors, []);
 });

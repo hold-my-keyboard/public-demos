@@ -9,7 +9,7 @@ export const studies = [
     category: 'Character art',
     introduction: 'How close can a real-time 3D character get to a single portrait? This rebuild starts with the captain on the left and extends the uniform all the way to her boots.',
     tools: [siPython, siBlender, siThreedotjs],
-    board: '/studies/captain/board.png',
+    board: './studies/captain/board.png',
     source: 'Nomos Asteron · Capitaine humaine',
     post: {
       label: 'r/aigamedev',
@@ -18,9 +18,9 @@ export const studies = [
       url: 'https://www.reddit.com/r/aigamedev/comments/1yw1yz4/astra_image_generation_to_blender_am_i_doing_this/'
     },
     boardAlt: 'Nomos Asteron reference board with the captain’s portrait beside two Unity character studies',
-    model: '/studies/captain/captain.glb',
-    shot: '/studies/captain/captain.json',
-    poster: '/studies/captain/portrait.webp',
+    model: './studies/captain/captain.glb',
+    shot: './studies/captain/captain.json',
+    poster: './studies/captain/portrait.webp',
     crop: { x: 44, y: 143, size: 512, width: 1664, height: 832 },
     steps: [
       ['Fit the portrait', 'The eyes, mouth, nose and ear anchor an orthographic camera. Python reshapes the jaw, cheeks and brow of a MakeHuman base mesh in headless Blender.'],
