@@ -3,6 +3,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { makeProjector } from './surface.js';
+import { createMotion } from './motion.js';
 
 function illuminate(scene) {
   scene.add(new THREE.HemisphereLight(0xfff4f1, 0xd8c5bf, 1.08));
@@ -29,13 +30,14 @@ function freeTree(root) {
   root.traverse((mesh) => {
     if (!mesh.isMesh) return;
     assets.add(mesh.geometry);
+    if (mesh.isSkinnedMesh) assets.add(mesh.skeleton);
     assets.add(mesh.material);
     for (const item of Object.values(mesh.material)) if (item?.isTexture) assets.add(item);
   });
   for (const asset of assets) asset.dispose();
 }
 
-export async function createViewer(canvas, study, signal) {
+export async function createViewer(canvas, study, signal, onTime) {
   const decoder = new DRACOLoader().setWorkerLimit(3);
   const reader = new GLTFLoader().setDRACOLoader(decoder);
   const [gltf, shot, board] = await Promise.all([
@@ -77,6 +79,7 @@ export async function createViewer(canvas, study, signal) {
   model.traverse((mesh) => {
     if (!mesh.isMesh) return;
     mesh.castShadow = mesh.receiveShadow = true;
+    if (mesh.isSkinnedMesh) mesh.frustumCulled = false;
     triangles += (mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count) / 3;
     materials.add(mesh.material);
   });
@@ -87,6 +90,7 @@ export async function createViewer(canvas, study, signal) {
   renderer.shadowMap.needsUpdate = true;
   const bounds = new THREE.Box3().setFromObject(model, true);
   const fullHeight = bounds.max.y - bounds.min.y;
+  const motion = createMotion(scene, model, gltf.animations, bounds.min.y, onTime);
   const wire = new THREE.MeshBasicMaterial({ color: 0xc4d4e1, wireframe: true, side: THREE.DoubleSide });
   let view = 'portrait', projection = true, spin = false, frame, previous = 0, active = true;
   const facing = new THREE.Vector3();
@@ -94,14 +98,16 @@ export async function createViewer(canvas, study, signal) {
   function draw() {
     if (!active) return;
     facing.subVectors(camera.position, controls.target).normalize();
-    projector.amount.value = projection ? 1 - THREE.MathUtils.smoothstep(facing.angleTo(axis), .01, .285) : 0;
+    projector.amount.value = projection && !motion.active ? 1 - THREE.MathUtils.smoothstep(facing.angleTo(axis), .01, .285) : 0;
+    motion.prepare(view === 'body', scene.overrideMaterial === wire);
     renderer.render(scene, camera);
   }
   function resize() {
     const width = canvas.clientWidth, height = canvas.clientHeight;
     if (!width || !height) return;
     const ratio = width / height;
-    const vertical = view === 'body' ? fullHeight * Math.max(1.31, 1 + 164/height) : view === 'compare' ? shot.size : shot.size * 1.07;
+    const vertical = view === 'body' ? fullHeight * Math.max(1.31, 1 + 164/height) :
+      view === 'drill' ? 108 : view === 'compare' ? shot.size : shot.size * 1.07;
     const size = vertical / Math.min(1, ratio / (view === 'body' ? .44 : view === 'compare' ? 1 : .85));
     Object.assign(camera, { top: size/2, bottom: -size/2, left: -ratio*size/2, right: ratio*size/2 });
     camera.updateProjectionMatrix();
@@ -116,7 +122,11 @@ export async function createViewer(canvas, study, signal) {
       camera.up.set(0, 1, 0);
       controls.target.copy(bounds.getCenter(new THREE.Vector3()));
       controls.target.y -= fullHeight*.019;
-      camera.position.copy(controls.target).add(new THREE.Vector3(65, 4, 235));
+      camera.position.copy(controls.target).add(motion.active ? new THREE.Vector3(-148, 24, 190) : new THREE.Vector3(65, 4, 235));
+    } else if (mode === 'drill') {
+      camera.up.set(0, 1, 0);
+      controls.target.set(-6, -12, 0);
+      camera.position.copy(controls.target).add(new THREE.Vector3(-18, 3, 240));
     } else {
       camera.up.copy(reference.up);
       controls.target.copy(aim);
@@ -126,28 +136,52 @@ export async function createViewer(canvas, study, signal) {
     controls.update();
     resize();
   }
+  const up = new THREE.Vector3(0,1,0);
   function tick(time) {
-    if (!active || !spin) return;
-    if (previous) {
-      const angle = Math.min(time-previous, 60)*.00032;
-      camera.position.sub(controls.target).applyAxisAngle(new THREE.Vector3(0,1,0), angle).add(controls.target);
-      controls.update();
-    }
+    if (!active || !(spin || motion.playing)) return;
+    const dt = previous ? Math.min((time-previous)/1000, .1) : 0;
     previous = time;
+    if (motion.playing) {
+      motion.advance(dt);
+      renderer.shadowMap.needsUpdate = true;
+    }
+    if (spin) {
+      camera.position.sub(controls.target).applyAxisAngle(up, dt*.32).add(controls.target);
+      controls.update();
+    } else draw();
     frame = requestAnimationFrame(tick);
+  }
+  function schedule() {
+    previous = 0;
+    cancelAnimationFrame(frame);
+    if (spin || motion.playing) frame = requestAnimationFrame(tick);
   }
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   controls.addEventListener('change', draw);
   reset();
   return {
-    stats: { triangles, materials: materials.size, height: fullHeight },
+    stats: { triangles, materials: materials.size, height: fullHeight,
+      bones: model.getObjectsByProperty('isBone', true).length, animations: motion.clips.length },
+    clips: motion.clips,
+    select(name) {
+      motion.select(name);
+      renderer.shadowMap.needsUpdate = true;
+      schedule();
+    },
+    pause(value) { motion.pause(value); schedule(); draw(); },
+    seek(value) {
+      motion.seek(value);
+      renderer.shadowMap.needsUpdate = true;
+      schedule();
+      draw();
+    },
+    rate: motion.rate,
+    rig(value) { motion.showRig(value); draw(); },
     reset,
     rotate(value) {
       spin = value;
-      previous = 0;
-      cancelAnimationFrame(frame);
-      if (spin) frame = requestAnimationFrame(tick);
+      schedule();
     },
     projection(value) { projection = value; draw(); },
     wireframe(value) { scene.overrideMaterial = value ? wire : null; draw(); },
@@ -156,6 +190,7 @@ export async function createViewer(canvas, study, signal) {
       cancelAnimationFrame(frame);
       observer.disconnect();
       controls.dispose();
+      motion.dispose();
       projector.dispose();
       key.shadow.dispose();
       board.dispose();

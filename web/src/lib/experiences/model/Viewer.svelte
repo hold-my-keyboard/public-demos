@@ -1,8 +1,15 @@
 <script>
   import { onMount } from 'svelte';
+  import MotionDeck from './MotionDeck.svelte';
   import { Box, Columns2, Maximize, Minimize, RotateCcw, Orbit, PersonStanding, ScanFace, Image, Pause, ChevronsLeftRight, Mouse, Cuboid, Rotate3d } from '@lucide/svelte';
 
-  let { study, updateStats } = $props();
+  let { entry, updateStats } = $props();
+  let study = $derived({
+    ...entry,
+    model: entry.assets + entry.experience.model,
+    shot: entry.assets + entry.experience.shot,
+    crop: entry.experience.crop
+  });
   let canvas, frame;
   let api = $state.raw();
   let problem = $state(false);
@@ -12,11 +19,16 @@
   let spin = $state(false);
   let projection = $state(true);
   let expanded = $state(false);
+  let selected = $state('');
+  let elapsed = $state(0);
+  let speed = $state(1);
+  let playing = $state(false);
+  let rig = $state(false);
   let compare = $derived(mode === 'compare');
 
   onMount(() => {
     const controller = new AbortController();
-    import('./scene.js').then(({createViewer}) => createViewer(canvas, study, controller.signal))
+    import('./scene.js').then(({createViewer}) => createViewer(canvas, study, controller.signal, time => elapsed = time))
       .then(viewer => {
         if (!viewer || controller.signal.aborted) return;
         api = viewer;
@@ -43,12 +55,30 @@
   }
   function change(next) {
     rotate(false);
+    if (selected) api.select('');
+    selected = '';
+    playing = false;
+    rig = false;
+    api?.rig(false);
     mode = next;
     wire = false;
     projection = true;
     api?.wireframe(false);
     api?.projection(true);
     api?.reset(next);
+  }
+  function select(name) {
+    if (!name) return change('portrait');
+    selected = name;
+    playing = true;
+    projection = false;
+    api.select(name);
+    mode = name === 'Walk' || name === 'Attention' ? 'body' : 'drill';
+    api.reset(mode);
+  }
+  function reframe() {
+    mode = mode === 'body' ? (selected ? 'drill' : 'portrait') : 'body';
+    api.reset(mode);
   }
   function fullscreen() {
     if (document.fullscreenElement) document.exitFullscreen();
@@ -62,7 +92,8 @@
 
 <svelte:window onkeydown={keys} />
 
-<div class={['viewer', { expanded, compare, body: mode === 'body' }]} bind:this={frame}>
+<div class={['stage', { expanded, moving: !!selected }]} bind:this={frame}>
+<div class={['viewer', { compare, body: mode === 'body' }]}>
   <canvas bind:this={canvas} aria-label="Interactive character model" onpointerdown={() => rotate(false)}></canvas>
   {#if !api}
     <img src={study.poster} alt="Blender render of the captain" class="poster" />
@@ -109,13 +140,13 @@
         <button title={spin ? 'Pause rotation' : 'Auto-rotate'} aria-label="Auto-rotate" aria-pressed={spin} onclick={() => rotate(!spin)}>
           {#if spin}<Pause />{:else}<Orbit />{/if}
         </button>
-        <button class="framing" title={mode === 'body' ? 'Portrait' : 'Full body'} aria-label={mode === 'body' ? 'Portrait' : 'Full body'} aria-pressed={mode === 'body'} onclick={() => change(mode === 'body' ? 'portrait' : 'body')}>
+        <button class="framing" title={mode === 'body' ? 'Portrait' : 'Full body'} aria-label={mode === 'body' ? 'Portrait' : 'Full body'} aria-pressed={mode === 'body'} onclick={reframe}>
           {#if mode === 'body'}<ScanFace /> Portrait{:else}<PersonStanding /> Full body{/if}
         </button>
         <button title="Wireframe" aria-label="Wireframe" aria-pressed={wire} onclick={() => { wire = !wire; api.wireframe(wire); }}>
           <Cuboid />
         </button>
-        <button title={projection ? 'Disable portrait projection' : 'Enable portrait projection'} aria-label="Portrait projection" aria-pressed={projection} disabled={wire} onclick={() => { projection = !projection; api.projection(projection); }}>
+        <button title={selected ? 'Return to Rest for portrait projection' : projection ? 'Disable portrait projection' : 'Enable portrait projection'} aria-label="Portrait projection" aria-pressed={projection} disabled={wire || !!selected} onclick={() => { projection = !projection; api.projection(projection); }}>
           <Image />
         </button>
         <span></span>
@@ -125,6 +156,16 @@
       <span class="glass status" role="status">{problem ? 'Blender preview · 3D unavailable' : 'Loading model…'}</span>
     {/if}
   {/if}
+</div>
+
+{#if api && !compare}
+  <MotionDeck clips={api.clips} {selected} {playing} {speed} {elapsed} {rig}
+    onselect={select}
+    ontoggle={() => { playing = !playing; api.pause(!playing); }}
+    onrate={rate => { speed = rate; api.rate(rate); }}
+    onseek={time => { playing = false; api.seek(time); }}
+    onrig={() => { rig = !rig; api.rig(rig); }} />
+{/if}
 </div>
 
 <div class="hints">
@@ -146,7 +187,7 @@
     isolation: isolate;
     container-type: size;
     overflow: hidden;
-    height: clamp(610px, calc(100svh - 186px), 890px);
+    height: clamp(480px, calc(100svh - 260px), 870px);
     background: radial-gradient(ellipse 75% 72% at 53% 42%, #929190 0%, #6b6b6c 49%, #424345 88%, #38393c);
     border-radius: 18px;
     color: white;
@@ -154,7 +195,9 @@
   }
   .viewer.body { background: radial-gradient(ellipse at 50% 40%, #a5a5a4, #545556 84%); }
   .viewer.compare { background: #999699; }
-  .viewer.expanded { position: fixed; inset: 0; width: 100vw; height: 100dvh; border-radius: 0; z-index: 20; }
+  .stage.expanded { position: fixed; inset: 0; width: 100vw; height: 100dvh; z-index: 20; display: flex; flex-direction: column; background: var(--bg); }
+  .expanded .viewer { flex: 1; height: auto; border-radius: 0; }
+  .expanded :global(.deck) { width: min(96vw, 780px); margin: 10px auto; }
   .viewer::after {
     position: absolute;
     inset: 0;

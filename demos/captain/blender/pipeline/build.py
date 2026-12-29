@@ -13,6 +13,27 @@ from anatomy import build as face
 from anatomy.projection import YAW, ELEVATION, ROLL, SCALE, CX, CY
 
 
+def camera_view(shot):
+    """Match saved 3D views to the active camera, including the Animation workspace."""
+    from math import sqrt
+
+    bpy.context.scene.camera = shot
+    for screen in bpy.data.screens:
+        for area in screen.areas:
+            if area.type != 'VIEW_3D':
+                continue
+            space = area.spaces.active
+            space.camera = shot
+            view = space.region_3d
+            view.view_perspective = 'CAMERA'
+            # Blender expresses camera zoom as a quadratic fraction of view width.
+            width = min(1., area.height / max(1, area.width)) * .9
+            view.view_camera_zoom = 50 * (2 * sqrt(width) - sqrt(2))
+            view.view_distance = shot.data.ortho_scale * 1.25
+            space.overlay.show_overlays = False
+            space.shading.color_type = 'TEXTURE'
+
+
 def stage():
     from math import cos, sin
     from mathutils import Matrix
@@ -44,15 +65,7 @@ def stage():
     scene.collection.objects.link(scene.camera)
     scene.camera.matrix_world = Matrix([u, v, direction]).transposed().to_4x4()
     scene.camera.location = target + direction*140
-    for screen in bpy.data.screens:
-        for area in screen.areas:
-            if area.type == 'VIEW_3D':
-                space = area.spaces.active
-                space.region_3d.view_perspective = 'CAMERA'
-                space.region_3d.view_camera_zoom = 8
-                space.region_3d.view_distance = 65
-                space.overlay.show_overlays = False
-                space.shading.color_type = 'TEXTURE'
+    camera_view(scene.camera)
     for name, pos, energy, size, tint in [
             ('Key', (65, -63, 65), 215000, 75, (1, .91, .84)),
             ('Fill', (-50, -68, 28), 88000, 55, (.80, .88, 1)),
@@ -78,14 +91,60 @@ def section(name, builder, *args):
     return collection
 
 
-def pose(collection):
+def body_transform():
     # She turns her shoulders past the lens and looks back toward it.
     from mathutils import Matrix
-    transform = (Matrix.Translation((1.05, .1, 1.18)) @ Matrix.Rotation(-.126, 4, 'Z')
-                 @ Matrix.Diagonal((.943, 1., 1., 1.)))
+    return (Matrix.Translation((1.05, .1, 1.18)) @ Matrix.Rotation(-.126, 4, 'Z')
+            @ Matrix.Diagonal((.943, 1., 1., 1.)))
+
+
+def pose(collection):
+    transform = body_transform()
     for obj in collection.objects:
         if not obj.parent:
             obj.matrix_world = transform @ obj.matrix_world
+
+
+def animate():
+    from rigging import skeleton, weights
+    from motion import actions
+    rig, rest = skeleton.create(body_transform())
+    meshes = [obj for obj in bpy.context.scene.objects if obj.type == 'MESH']
+    weights.bind(meshes, rig)
+    for obj in meshes:
+        obj.parent = rig
+    actions.bake(rig, rest)
+    return rig
+
+
+def save_scene(path, rig):
+    """Open the editable character on Walk. Keep web and still exports on Idle."""
+    from motion import actions
+
+    scene = bpy.context.scene
+    portrait = scene.camera
+    path.parent.mkdir(exist_ok=True, parents=True)
+    bpy.ops.file.pack_all()
+    if rig:
+        camera = bpy.data.cameras.new('Walk • full body')
+        camera.type = 'ORTHO'
+        camera.ortho_scale = 204
+        shot = bpy.data.objects.new('Walk', camera)
+        scene.collection.objects.link(shot)
+        target = Vector((0, 0, -64))
+        eye = Vector((158, -233, 18))
+        shot.location = target + eye
+        shot.rotation_euler = (-eye).to_track_quat('-Z', 'Y').to_euler()
+        camera_view(shot)
+        actions.activate(rig, 'Walk', loop=True)
+    try:
+        bpy.ops.wm.save_as_mainfile(filepath=str(path.absolute()), compress=True)
+    finally:
+        if rig:
+            camera_view(portrait)
+            actions.activate(rig, 'Idle')
+            bpy.data.objects.remove(shot, do_unlink=True)
+            bpy.data.cameras.remove(camera)
 
 
 def camera_data(path):
@@ -107,7 +166,7 @@ def export_glb(output):
     scene = bpy.context.scene
     root = bpy.data.objects.new('Captain', None)
     scene.collection.objects.link(root)
-    objects = [o for o in scene.objects if o.type == 'MESH' and not o.parent]
+    objects = [o for o in scene.objects if o.type in {'MESH', 'ARMATURE'} and not o.parent]
     try:
         for obj in objects:
             obj.parent = root
@@ -118,7 +177,10 @@ def export_glb(output):
                                   export_draco_position_quantization=16,
                                   export_draco_normal_quantization=12,
                                   export_draco_texcoord_quantization=14,
-                                  export_apply=True, export_vertex_color='MATERIAL',
+                                  export_apply=False, export_vertex_color='MATERIAL',
+                                  export_skins=True, export_animations=True,
+                                  export_animation_mode='ACTIONS', export_anim_single_armature=True,
+                                  export_anim_slide_to_zero=True, export_force_sampling=True,
                                   export_cameras=False, export_lights=False, export_yup=True)
     finally:
         for obj in objects:
@@ -129,7 +191,7 @@ def export_glb(output):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--study', default=STUDY.parents[1] / 'web/static/studies/captain', type=Path)
+    parser.add_argument('--study', default=STUDY.parent / 'assets', type=Path)
     parser.add_argument('--render', type=Path)
     parser.add_argument('--face-only', action='store_true')
     parser.add_argument('--portrait', action='store_true')
@@ -138,6 +200,7 @@ def main():
     args = parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.preferences.filepaths.save_version = 0
+    rig = None
     section('01 • Portrait', face, args.study / 'board.png')
     if not args.face_only:
         import groom, wardrobe
@@ -146,11 +209,10 @@ def main():
         if not args.portrait:
             import attire
             pose(section('04 • Field kit', attire.build))
+            rig = animate()
     stage()
     if args.blend:
-        bpy.ops.file.pack_all()
-        args.blend.parent.mkdir(exist_ok=True, parents=True)
-        bpy.ops.wm.save_as_mainfile(filepath=str(args.blend.absolute()), compress=True)
+        save_scene(args.blend, rig)
     if args.glb or not (args.face_only or args.portrait):
         output = args.glb or args.study / 'captain.glb'
         camera_data(output.with_suffix('.json'))

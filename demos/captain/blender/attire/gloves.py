@@ -34,12 +34,23 @@ def curl(x, y, d, side):
     # Beyond the webbing, translate entire finger cross sections together.
     k = d - 10.5
     finger = bisect((-1.25, 1.23 + .17 * k, 3.39 + .33 * k), y)
+    thumb = ramp(-x, 1.45, 2.48) * ramp(-y, 2.1, 3.85) * ramp(d, 3, 8.5)
     fold = (.85, 1., 1.23, 1.45)[finger] * ramp(d, 10.5, 13)
     x = 1.07 * x + .48 - (.2 + .86 * a) * a * (1.9 + side * .42) * fold
     gather = (1.55, 0, -1.14, -.98)[finger]
     y -= .24 + .54 * a
     y += .93 * ramp(-y, 4.1, 6.9)
     y += gather * ramp(d, 10.5, (16.8, 17, 16.5, 13.65)[finger])
+    if side < 0:
+        # Close the saluting hand at each web without thinning the leather.
+        y += (.32, 0, -.13, -.59)[finger] * ramp(d, 8.4, 10.95)
+        y += (.29, 0, -.30, -.48)[finger] * ramp(d, 10.63, 12.5)
+        if finger == 3:
+            x += .68 * ramp(d, 9.3, 12.5)
+            d += .81 * ramp(d, 8.6, 13)
+        x += (.86 + .8 * ramp(d, 8.5, 10.23)) * thumb
+        y += 2.24 * thumb
+        d += 1.36 * thumb
     return Vector((x, y, -d + 1.49 * a * a * fold))
 
 
@@ -104,7 +115,7 @@ def make(side, m, glove):
         # Keep baked world coordinates, so the export needs no mirrored scales.
         for vert in obj.data.vertices:
             x, y, z = vert.co
-            angle = (.25 - .075 * side) * ramp(-z, -1, 5)
+            angle = (.105 if side < 0 else .175) * ramp(-z, -1, 5)
             vert.co = (side * (26 + x * cos(angle) + y * sin(angle) + .018 * z),
                        -2 + y * cos(angle) - x * sin(angle) + .11 * z, -67 + z)
         if side < 0:

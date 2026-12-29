@@ -1,0 +1,33 @@
+{
+  "number": 1,
+  "title": "The Captain",
+  "category": "Character art",
+  "summary": "A portrait turned into a full-body 3D character. Compare the likeness, inspect the rig and try five animations.",
+  "introduction": "How close can a real-time 3D character get to a single portrait? Start with the captain on the left of the original board, then orbit the model and try the movements.",
+  "tools": ["Python", "Blender", "Three.js"],
+  "code": { "path": "tree/88ac791/studio/captain", "label": "Original Python source" },
+  "cover": "portrait.webp",
+  "source": "Nomos Asteron · Capitaine humaine",
+  "board": "board.png",
+  "boardAlt": "Nomos Asteron reference board with the captain’s portrait beside two Unity character studies",
+  "post": {
+    "label": "r/aigamedev",
+    "author": "u/not_so_french",
+    "url": "https://www.reddit.com/r/aigamedev/comments/1yw1yz4/astra_image_generation_to_blender_am_i_doing_this/"
+  },
+  "experience": {
+    "type": "model",
+    "details": "Model details",
+    "original": "blob/88ac791/studio/captain/scenes/captain.blend",
+    "model": "captain.glb",
+    "shot": "captain.json",
+    "crop": { "x": 44, "y": 143, "size": 512, "width": 1664, "height": 832 }
+  },
+  "steps": [
+    ["Fit the portrait", "The eyes, mouth, nose and ear anchor an orthographic camera. Python reshapes the jaw, cheeks and brow of a MakeHuman base mesh in headless Blender."],
+    ["Build the hair", "Curved guides sweep from the hairline into a coiled bun. Tapered ribbons form the fine strands, flyaways and loose curls."],
+    ["Tailor the uniform", "Cross sections define the tunic, collar and sleeves. The red chevrons, seams and shoulder plates follow those surfaces. The unseen gloves, trousers and boots are an interpretation."],
+    ["Animate the captain", "Python solves each leg from heel strike through toe-off. The saluting hand follows a curved path to the temple. Blender bakes the movement into joint rotations at 30 frames per second. Two spring-driven bones let the loose curl follow her head."],
+    ["Light the model", "The skin uses a texture baked from the portrait. A second projection preserves detail near the original camera angle. Move the camera or play a clip to see the model under studio lights."]
+  ]
+}
