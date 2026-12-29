@@ -4,7 +4,7 @@ Hold My Keyboard takes a project someone shared online, rebuilds it independentl
 
 ## 001 · The Captain
 
-The starting point is the left portrait on the [Nomos Asteron character board](web/static/studies/captain/board.png). How much of that image survives a camera move?
+The starting point is the left portrait on the [Nomos Asteron character board](web/static/studies/captain/board.png) from [the original r/aigamedev post](https://www.reddit.com/r/aigamedev/comments/1yw1yz4/astra_image_generation_to_blender_am_i_doing_this/). How much of that image survives a camera move?
 
 [Open the Blender scene](studio/captain/scenes/captain.blend) · [Download the GLB](web/static/studies/captain/captain.glb) · [Read the build notes](studio/captain/README.md)
 

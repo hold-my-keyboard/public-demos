@@ -45,6 +45,9 @@ test('the production study renders a mesh, changes camera, and compares against 
   await slider.press('End');
   assert.equal(await slider.inputValue(), '100');
   await button('3D model').click();
+  const source = page.getByRole('link', { name: 'r/aigamedev' });
+  assert.equal(await source.getAttribute('href'), 'https://www.reddit.com/r/aigamedev/comments/1yw1yz4/astra_image_generation_to_blender_am_i_doing_this/');
+  assert.equal(await source.getAttribute('target'), '_blank');
   await button('Enlarge original post').click();
   await page.getByRole('dialog').waitFor();
   await page.keyboard.press('Escape');

@@ -1,6 +1,5 @@
 <script>
   import { Plus, ArrowUpRight, Download, Expand, X, Minus } from '@lucide/svelte';
-  import { siReddit } from 'simple-icons';
   import { repository } from '#lib/studies/catalogue.js';
   import Icon from './Icon.svelte';
   import Viewer from '#lib/viewer/Viewer.svelte';
@@ -28,13 +27,21 @@
     <div class="source">
       <div class="label">
         <h2>Original post</h2>
-        <span><Icon icon={siReddit} size={16} color="#f64a21" />Reddit</span>
+        {#if study.post}
+          <a href={study.post.url} target="_blank" rel="noopener noreferrer">
+            {#if study.post.icon}<Icon icon={study.post.icon} size={16} color={'#' + study.post.icon.hex} />{/if}
+            {study.post.label} <ArrowUpRight size={15} />
+          </a>
+        {/if}
       </div>
       <button class="board" aria-label="Enlarge original post" onclick={() => lightbox.showModal()}>
         <img src={study.board} alt={study.boardAlt} width={study.crop.width} height={study.crop.height} />
         <i><Expand size={15} /></i>
       </button>
-      <div class="caption">{study.source}</div>
+      <div class="caption">
+        <span>{study.source}</span>
+        {#if study.post?.author}<span>Posted by {study.post.author}</span>{/if}
+      </div>
     </div>
     <details bind:open={workflow}>
       <summary>Workflow {#if workflow}<Minus />{:else}<Plus />{/if}</summary>
@@ -84,14 +91,14 @@
   .source, details { border-top: 1px solid var(--line); }
   .source { padding: 24px 0; }
   h2, summary { margin: 0; font-size: 18px; font-weight: 720; letter-spacing: -.035em; }
-  .label, summary, .label span { display: flex; align-items: center; justify-content: space-between; }
+  .label, summary { display: flex; align-items: center; justify-content: space-between; }
   .label { margin-bottom: 14px; }
-  .label span { color: #656560; gap: 6px; font-size: 13px; font-weight: 600; }
+  .label a { margin: 0; gap: 6px; font-size: 13px; font-weight: 650; }
   .board { width: 100%; border-radius: 10px; overflow: hidden; display: block; position: relative; background: #101c2b; }
   .board img { width: 100%; height: auto; display: block; transition: transform .2s ease; }
   .board:hover img { transform: scale(1.02); }
   .board i, dialog button { position: absolute; display: grid; place-items: center; background: #20252dba; border: 1px solid #ffffff45; width: 32px; height: 32px; right: 11px; bottom: 10px; color: white; border-radius: 50%; }
-  .caption { margin-top: 10px; font-size: 13px; color: #676862; }
+  .caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-top: 10px; font-size: 13px; color: #676862; }
   details { padding: 0; }
   details:last-child { border-bottom: 1px solid var(--line); }
   summary { list-style: none; padding: 20px 0; cursor: pointer; }

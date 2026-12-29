@@ -1,6 +1,6 @@
 # The Captain · Build notes
 
-The input is [the supplied board](../../web/static/studies/captain/board.png), identified on the image as **Nomos Asteron · Capitaine humaine · H1**. The 512 × 512 portrait begins at (44, 143) in the 1664 × 832 image. The two Unity variants remain visible for context. Only the left portrait supplies pixels for the model. The Reddit permalink and artist credit have not been independently verified.
+u/not_so_french shared the [Nomos Asteron · Capitaine humaine · H1 board](../../web/static/studies/captain/board.png) in [Astra image generation to blender. Am I doing this right?](https://www.reddit.com/r/aigamedev/comments/1yw1yz4/astra_image_generation_to_blender_am_i_doing_this/) on r/aigamedev. The 512 × 512 portrait begins at (44, 143) in the 1664 × 832 image. The two Unity variants remain visible for context. Only the left portrait supplies pixels for the model.
 
 ## Rebuild from source
 

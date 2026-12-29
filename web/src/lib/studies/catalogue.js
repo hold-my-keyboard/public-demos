@@ -1,4 +1,4 @@
-import { siBlender, siPython, siThreedotjs } from 'simple-icons';
+import { siBlender, siPython, siReddit, siThreedotjs } from 'simple-icons';
 
 export const repository = 'https://github.com/hold-my-keyboard/public-demos';
 
@@ -11,6 +11,12 @@ export const studies = [
     tools: [siPython, siBlender, siThreedotjs],
     board: '/studies/captain/board.png',
     source: 'Nomos Asteron · Capitaine humaine',
+    post: {
+      label: 'r/aigamedev',
+      author: 'u/not_so_french',
+      icon: siReddit,
+      url: 'https://www.reddit.com/r/aigamedev/comments/1yw1yz4/astra_image_generation_to_blender_am_i_doing_this/'
+    },
     boardAlt: 'Nomos Asteron reference board with the captain’s portrait beside two Unity character studies',
     model: '/studies/captain/captain.glb',
     shot: '/studies/captain/captain.json',
