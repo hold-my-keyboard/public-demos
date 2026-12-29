@@ -1,0 +1,29 @@
+{
+  "dependencies": {
+    "@fontsource-variable/manrope": "^6.0.0",
+    "@fontsource/ibm-plex-mono": "^6.0.1",
+    "@lucide/svelte": "^1.96.0",
+    "@sveltejs/adapter-static": "^4.0.2",
+    "@sveltejs/kit": "^3.7.0",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "simple-icons": "^16.42.0",
+    "svelte": "^5.63.0",
+    "three": "^0.188.0",
+    "vite": "^8.4.6"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
+  },
+  "name": "second-pass",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test"
+  },
+  "private": true,
+  "imports": {
+    "#lib/*": "./src/lib/*"
+  }
+}
