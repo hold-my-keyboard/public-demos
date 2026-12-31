@@ -12,12 +12,12 @@
 
 <svelte:head>
   <title>Demo gallery — Second Pass</title>
-  <meta name="description" content="Hold My Keyboard revisits projects shared online. Try the rebuilds and compare each one with its starting point." />
+  <meta name="description" content="Interactive builds by Hold My Keyboard. Open one, work it, and read how it was made." />
 </svelte:head>
 
 <main>
   <h1>Demo gallery<span>.</span></h1>
-  <p>Projects found online, rebuilt by Hold My Keyboard. Try each one and compare the results.</p>
+  <p>Interactive builds by Hold My Keyboard. Open one, work it, and read how it was made.</p>
   <section aria-label="All demos">
     {#each studies as study (study.slug)}
       <DemoCard {study} />

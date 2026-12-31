@@ -1,0 +1,32 @@
+{
+  "number": 1,
+  "title": "Bugatti Veyron 16.4",
+  "category": "Vehicle",
+  "summary": "A complete Veyron, inside and out, written in Python. Open the doors, wind down the windows, start the W16 and take it apart.",
+  "introduction": "Every surface, seam and stitch comes out of a Python script running in headless Blender. No scan, no bought model, no sculpting by hand. It went from first request to finished demo in 2 hours 19 minutes. Click a panel to open it, sit in the cockpit, or send it to 407 km/h and pull the air brake.",
+  "tools": ["Python", "Blender", "Three.js"],
+  "code": { "path": "tree/main/demos/veyron/blender", "label": "Explore the Python source" },
+  "buildNotes": "blob/main/demos/veyron/README.md",
+  "cover": "cover.webp",
+  "time": { "build": "2 h 19 min", "regenerate": "about 2 min" },
+  "experience": {
+    "type": "showroom",
+    "layout": "wide",
+    "details": "Model details",
+    "original": "blob/main/demos/veyron/blender/scenes/veyron.blend",
+    "poster": "poster.webp",
+    "model": "veyron.glb",
+    "shadow": "shadow.png",
+    "airflow": "airflow.json",
+    "size": "9.7 MB"
+  },
+  "steps": [
+    ["Measure the drawing", "An orthographic four-view sheet gives 4.7 mm per pixel once the 2710 mm wheelbase sets the scale. Twenty curves over the nose, belt, haunch and tail are read off it and settled at the published 4462 × 1998 × 1204 mm."],
+    ["Fair one skin", "A thin-plate solver turns those curves into a single surface for half the car. It irons out reading errors shorter than a hand’s width while keeping the crease under the side glass, so reflections run unbroken from bonnet to tail."],
+    ["Cut the panels", "Bonnet, doors, roof, quarters and lamps are trimmed from that skin along their real shut lines. Each gets a 3.6 mm gap and a rolled edge."],
+    ["Make it work", "Doors swing on hinges inside the wings. The side glass is a slice of a cylinder, so it winds down along its own curve. The wing rides hydraulic struts and tilts to the car’s own angles."],
+    ["Fill it", "Behind the panels sit a W16 with four turbochargers, ceramic discs, double wishbones, a lined luggage bay with a fitted case, and a cabin with engine-turned aluminium, stitched leather and dials that read."],
+    ["Trace the light", "Rays from every vertex record how much of its surroundings each surface can see, with the car shut and again with everything open. That keeps footwells and engine bay dark in any lighting."],
+    ["Bring it to the browser", "Triangles are halved, shading is copied back from the full model and the result packs into a 9.7 MB file. Three.js supplies the lacquer, the studio, the wet floor and an engine note synthesised from sixteen exhaust pulses."]
+  ]
+}

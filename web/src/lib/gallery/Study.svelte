@@ -18,7 +18,7 @@
   let details = $state(false);
 </script>
 
-<main>
+<main class={{ wide: study.experience?.layout === 'wide' }}>
   <section aria-label="Demo viewer">
     {#if Viewer}
       <Viewer entry={study} updateStats={value => stats = value} />
@@ -29,10 +29,13 @@
     {/if}
   </section>
   <article>
-    <StudyMeta {study} />
-    <h1>{study.title}</h1>
-    <p class="intro">{study.introduction ?? study.summary}</p>
-    <ToolList tools={study.tools} />
+    <header>
+      <StudyMeta {study} />
+      <h1>{study.title}</h1>
+      <p class="intro">{study.introduction ?? study.summary}</p>
+      <ToolList tools={study.tools} />
+    </header>
+    <div>
     {#if study.board || study.post}
     <div class="source">
       <div class="label">
@@ -80,6 +83,7 @@
       <Details {study} {stats} />
     </details>
     {/if}
+    </div>
   </article>
 </main>
 {#if study.board}
@@ -93,6 +97,12 @@
   main { display: grid; grid-template-columns: minmax(0, 1.58fr) minmax(360px, 1fr); gap: clamp(44px,5.4vw,96px); align-items: start; }
   section { position: sticky; top: 32px; }
   article { padding-top: 15px; max-width: 540px; }
+  /* A wide demo takes the full width, with its text in two columns underneath. */
+  .wide { display: block; }
+  .wide section { position: relative; top: 0; }
+  .wide article { max-width: none; padding-top: 44px; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: clamp(36px, 6vw, 110px); align-items: start; }
+  .wide header { max-width: 620px; }
+  .wide h1 { font-size: clamp(44px, 4.4vw, 74px); }
   section > img, iframe { width: 100%; border: 0; border-radius: 16px; }
   iframe { height: min(76svh, 820px); }
   h1 { font-size: clamp(50px, 4.75vw, 82px); margin: 17px 0; line-height: 1.07; letter-spacing: -.066em; font-weight: 750; }
@@ -123,6 +133,6 @@
   dialog { background: none; border: 0; max-width: 94vw; padding: 0; overflow: visible; }
   dialog img { width: min(94vw,1664px,164vh); height: auto; display: block; border-radius: 14px; }
   dialog button { top: -45px; right: 0; background: #202121; width: 40px; height: 40px; }
-  @media (max-width: 950px) { main { display: block; } section { position: relative; top: 0; } article { max-width: none; padding-top: 32px; } }
+  @media (max-width: 950px) { main { display: block; } section { position: relative; top: 0; } article { max-width: none; padding-top: 32px; } .wide article { display: block; padding-top: 32px; } }
   @media (max-width: 600px) { h1 { margin: 14px 0; } }
 </style>

@@ -22,8 +22,8 @@
 <style>
   a { display: grid; grid-template-rows: auto 1fr; overflow: hidden; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 20px; transition: border-color .2s, box-shadow .2s; }
   a:hover { color: var(--ink); border-color: color-mix(in srgb, var(--muted-2) 48%, var(--line)); box-shadow: 0 10px 40px #1313130c; }
-  .cover { background: radial-gradient(ellipse at 52% 50%, #a6a4a3, #636467 72%, #464649); position: relative; overflow: hidden; aspect-ratio: 1.47; }
-  img { display: block; width: 100%; height: 100%; position: absolute; inset: 0; object-fit: contain; object-position: center bottom; transition: transform .36s; transform-origin: center 38%; }
+  .cover { background: #0c0f14; position: relative; overflow: hidden; aspect-ratio: 1.47; }
+  img { display: block; width: 100%; height: 100%; position: absolute; inset: 0; object-fit: cover; transition: transform .36s; }
   .description { display: flex; flex-direction: column; align-items: flex-start; padding: clamp(23px, 2.7vw, 44px); }
   h2 { letter-spacing: -.06em; line-height: 1.12; font-weight: 760; margin: 16px 0 12px; font-size: clamp(32px, 3.2vw, 54px); }
   p { color: var(--muted); line-height: 1.6; font-size: clamp(16px, 1.22vw, 19px); margin: 0; max-width: 39ch; }
@@ -32,7 +32,6 @@
   @media(min-width:951px) {
     a:only-child { grid-template-columns: 1.13fr 1fr; grid-template-rows: 1fr; }
     a:only-child .cover { aspect-ratio: auto; min-height: clamp(420px, 36vw, 536px); }
-    a:only-child img { height: 95%; top: auto; }
     a:only-child .description { padding: clamp(36px, 4.3vw, 76px); justify-content: center; }
     a:only-child .open { margin-top: 10px; }
     a:only-child h2 { font-size: clamp(44px, 4.2vw, 68px); }
