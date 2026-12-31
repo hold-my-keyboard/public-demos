@@ -9,7 +9,8 @@ export const VIEWS = {
   Engine: { eye: [-.62, 2.42, -3.25], aim: [0, .90, -.92], fov: 28 },
   Wheel: { eye: [-3.05, .62, 2.35], aim: [-.93, .37, 1.33], fov: 27 },
   Cockpit: { eye: [.388, .995, -.045], aim: [.27, .772, .78], fov: 62, inside: true },
-  Luggage: { eye: [-1.75, 1.92, 4.85], aim: [.02, .72, 1.35], fov: 28 }
+  Luggage: { eye: [-1.75, 1.92, 4.85], aim: [.02, .72, 1.35], fov: 28 },
+  W16: { eye: [1.62, 1.30, -2.55], aim: [.02, .49, -.86], fov: 27 }
 };
 const FRAME = 1.62;       // Aspect ratio the outside views were composed for.
 const LOOK = .02;         // Inside, the camera circles a point this close, which reads as turning the head.

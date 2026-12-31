@@ -7,8 +7,8 @@ from kernel.solids import box, cap, extrude, lathe, place, rotation, rounded_rec
 from shape.envelope import Envelope
 from shape.fields import above, behind, inboard
 
-from .cabin import box_uv
 from .kit import Caster, bolt, emblem, scatter
+from .surfaces import box_uv
 
 # Mouth of the luggage bay in plan, as (x, y).
 MOUTH = [(-262, -548), (262, -548), (372, -330), (430, -176), (-430, -176), (-372, -330)]

@@ -54,12 +54,11 @@ def fascia(car, shell, tail):
     # Cooling slots either side of the number plate.
     ring = path(bp.front(SLOT), n=110, closed=True, smooth=False)
     inner = ring.mean(0) + (ring - ring.mean(0)) * [.985, .95]
-    rows = [tail(ring, 1)[0], tail(ring, 12)[0], tail(inner, 40)[0], tail(inner, 110)[0]]
+    rows = [tail(ring, 1)[0], tail(ring, 12)[0], tail(inner, 40)[0], tail(inner, 64)[0]]
     car.add('Tail | Slot', _rearward(grid(np.array(rows), wrap_u=True)), 'Trim | Black', both=True)
     car.add('Tail | Slot mesh', expanded_metal(inner, lambda q: tail(q, 30), 19, 8.8, 2.1, 1.9, slack=4), 'Metal | Mesh',
             both=True)
-    floor = tail(inner, 108)[0]
-    floor[:, 1] = floor[:, 1].min()
+    floor = tail(inner, 62)[0]
     car.add('Tail | Slot back', cap(floor, (0, 1, 0)), 'Trim | Black', both=True)
 
     # Number plate in its recess.
@@ -240,12 +239,12 @@ def wing(car, shell, tail):
     a, b = slab(sheet, 7, 20)
     car.add('Spoiler | Blade', join([a, b]), 'Trim | Gloss', 'Spoiler')
 
-    well(car, shell)
+    well(car, shell, tail)
     struts(car, tail)
 
 
-def well(car, shell):
-    """Painted-black recess under the wing, with the titanium silencer inside."""
+def well(car, shell, tail):
+    """Painted-black recess under the wing, open below to the titanium silencer."""
     ring = np.vstack([bp.plan(bp.WING_FRONT[:5]), bp.plan(bp.WING_REAR[::-1])])
     half = path(ring, n=140, closed=False, smooth=False)
     loop = np.vstack([half[:, ::-1], (half[::-1] * [1, -1])[:, ::-1]])
@@ -253,31 +252,16 @@ def well(car, shell):
     p, n = shell_top(shell, loop)
     centre = np.array([0, float(bp.fit_y(3190)), 0])
     rows = [p - n * 3, p - n * 14]
-    for scale, z in ((.985, 780), (.97, 640), (.90, 560)):
+    for scale, z in ((.985, 780), (.97, 640), (.95, 560)):
         q = centre + (p - centre) * [scale, scale, 0]
         q[:, 2] = np.minimum(z, p[:, 2] - 40)
         rows.append(q)
     car.add('Wing well | Walls', _outwards(grid(np.array(rows), wrap_u=True), (0, centre[1], 750)).flip(), 'Trim | Black')
-    car.add('Wing well | Floor', cap(np.column_stack([rows[-1][:, :2], np.full(len(p), 560.0)]), (0, 0, 1)),
+    # The floor is open over the silencer, which rises through it.
+    gap = np.column_stack([rounded_rect(836, 172, 30, centre=(0, 3190)), np.full(28, 560.0)])
+    car.add('Wing well | Floor', cap(np.column_stack([rows[-1][:, :2], np.full(len(p), 560.0)]), (0, 0, 1), [gap[::-1]]),
             'Trim | Black')
-
-    # Transverse silencer in embossed titanium foil.
-    s = np.linspace(-430, 430, 150)
-    a = np.linspace(0, 2 * np.pi, 72, endpoint=False)
-    rings = []
-    for x in s:
-        end = np.clip((430 - abs(x)) / 46, 0, 1)
-        r = 96 * np.sqrt(1 - (1 - end) ** 2) + 1
-        waist = 1 - .07 * np.exp(-(x / 16) ** 2) - .04 * (np.exp(-((abs(x) - 250) / 12) ** 2))
-        cell = np.sin(x / 13.5) * np.sin(a * 13 + (np.floor(x / 42.4) % 2) * np.pi / 2)
-        emboss = 2.4 * np.tanh(4 * cell) * end
-        rr = r * waist + emboss
-        rings.append(np.column_stack([np.full(len(a), x), 3185 + rr * 1.16 * np.cos(a), 688 + rr * .92 * np.sin(a)]))
-    m = grid(np.array(rings), wrap_u=True)
-    car.add('Silencer | Body', _outwards(m, (0, 3185, 688)), 'Metal | Titanium')
-    for sx in (1, -1):
-        bend = path([(sx * 330, 3160, 640), (sx * 352, 3060, 610), (sx * 340, 2960, 560), (sx * 310, 2860, 500)], n=30)
-        car.add(f'Silencer | Pipe {"L" if sx > 0 else "R"}', tube(bend, 38, 24), 'Metal | Titanium')
+    silencer(car, tail)
     # Radiator mesh across the front of the well.
     face = bp.front([(-430, 905), (430, 905), (430, 742), (-430, 742)])
     y = float(bp.fit_y(3052))
@@ -285,6 +269,57 @@ def well(car, shell):
                                                            q[:, 1]]), np.tile([0, 1., 0], (len(q), 1))),
                          21, 9.5, 2.3, 2.1, slack=1)
     car.add('Wing well | Mesh', net, 'Metal | Mesh')
+
+
+# Bodies of the silencer: half length, centre along the car, centre height, half depth, half height, squareness.
+CHAMBERS = {'Box': (326, 3036, 446, 92, 80, 3.6), 'Drum': (396, 3190, 520, 76, 90, 2.0)}
+
+
+def silencer(car, tail):
+    """Titanium silencer: a flat box in front, and behind and above it the drum that both pipes feed."""
+    foil, dashes, bands, ribs = [], [], [], []
+    for name, (half, y, z, deep, high, power) in CHAMBERS.items():
+        section = ellipse(1, 1, 96, power=power)
+        stations = [(-half, .80), (-half + 3, .90), (-half + 9, .965), (-half + 20, 1), (-7, 1), (-5, .972), (5, .972), (7, 1),
+                    (half - 20, 1), (half - 9, .965), (half - 3, .90), (half, .80)]
+        ring = lambda x, k: np.column_stack([np.full(96, x), y + section[:, 0] * deep * k, z + section[:, 1] * high * k])
+        rings = np.array([ring(x, k) for x, k in stations])
+        foil += [_outwards(grid(rings, wrap_u=True), (0, y, z)), cap(rings[0], (-1, 0, 0)), cap(rings[-1], (1, 0, 0))]
+        # Short dashes stamped across the foil in staggered rows.
+        line_ = path(ring(0, 1)[:, 1:], step=1.0, closed=True, smooth=False)
+        around_ = len(line_)
+        rows = max(int(around_ / 66), 8)
+        pill = extrude(rounded_rect(36, 8.4, 4, 2), 2.4, 1.6, 1)
+        for c, x in enumerate(np.arange(-half + 36, half - 30, 29.0)):
+            if min(abs(x), abs(abs(x) - half * .5)) < 21:
+                continue
+            for r in range(rows):
+                k = int((r + .5 * (c % 2)) / rows * around_) % around_
+                # Nothing is stamped where the two bodies touch.
+                if (name == 'Box' and line_[k, 0] > 3100) or (name == 'Drum' and line_[k, 0] < 3136 and line_[k, 1] < 536):
+                    continue
+                along_ = unit(line_[(k + 3) % around_] - line_[k - 3])
+                out = np.array([0, along_[1], -along_[0]])
+                out = out * np.sign(out[1:] @ (line_[k] - (y, z)))
+                dashes.append(place(pill, np.array([x, *line_[k]]) - out * .5, out, (1, 0, 0)))
+        for x in (-half * .5, half * .5):
+            hoop = np.column_stack([np.full(96, x), ring(x, 1)[:, 1:]])
+            up = np.column_stack([np.zeros(96), section * (deep, high)])
+            bands.append(sweep(hoop, [(-12, 0), (12, 0), (12, 2.6), (-12, 2.6)], closed=True, up=unit(up)))
+    half, y, z, deep, high, _ = CHAMBERS['Box']
+    for sx in (1, -1):
+        ribs += [box((5, 9, 58), 2, 1).turn(rotation((1, 0, 0), a)).move((sx * (half + 1), y + dy, z + dz)) for a, dy, dz in ((-58, 14, 20), (-34, 2, -2), (-12, -14, -20))]
+    car.add('Silencer | Body', join([*foil, *ribs]), 'Metal | Titanium')
+    car.add('Silencer | Stamping', join(dashes), 'Metal | Titanium')
+    car.add('Silencer | Straps', join(bands), 'Metal | Steel')
+    half, y, z, *_ = CHAMBERS['Drum']
+    sockets = [lathe([(-4, 58), (3, 63), (10, 63), (14, 57), (26, 55)], 44, 'x').turn(np.diag([sx, 1.0, 1])).move((sx * half, y + 4, z)) for sx in (1, -1)]
+    tails = [tube(path([(sx * 210, 3080, 384), (sx * 230, 3170, 338), (sx * 252, 3270, 302), (sx * 255, 3350, 299)], n=26), 29, 22) for sx in (1, -1)]
+    # Square duct from the box to the tailpipe in the diffuser.
+    height = float(bp.fit_z(EXHAUST_Z))
+    lip = tail([(0, height)])[0][0, 1]
+    spout = sweep(np.array([(0, 3090, height), (0, lip - 118, height)]), rounded_rect(142, 128, 26, 4), up=(0, 0, 1), caps=False)
+    car.add('Silencer | Pipes', join([*sockets, *tails, spout]), 'Metal | Titanium')
 
 
 def shell_top(shell, xy):

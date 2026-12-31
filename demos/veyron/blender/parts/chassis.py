@@ -1,4 +1,4 @@
-"""Undertray, suspension, driveline and the dark panels that close off the wheel housings."""
+"""Undertray, suspension, steering rack and the front differential."""
 import numpy as np
 
 from kernel.curves import path, unit
@@ -50,6 +50,13 @@ def corner(car, name, spot, inner, sx, side, driven_from):
     size = np.linalg.norm(b - a)
     damper = join([tube([a, a + d * size * .58], 23, 24), tube([a + d * size * .5, b], 11, 16)])
     car.add(f'{name} | Damper.{side}', damper, 'Metal | Satin')
+    # Rubber eyes at both ends, with a clevis at the top.
+    eyes = [lathe([(-17, 0), (-17, 21), (17, 21), (17, 0)], 26, 'y').move(p) for p in (a, b)]
+    car.add(f'{name} | Damper eyes.{side}', join(eyes), 'Rubber | Seal')
+    ears = [box((44, 7, 62), 3, 1, b + [0, s * 22, 12]) for s in (-1, 1)]
+    pin = lathe([(-30, 0), (-30, 7), (30, 7), (30, 0)], 16, 'y').move(b)
+    head = box((56 + (72 if 'Rear' in name else 0), 54, 9), 2, 1, b + [sx * (36 if 'Rear' in name else 0), 0, 44])
+    car.add(f'{name} | Damper mount.{side}', join([*ears, pin, head]), 'Trim | Chassis')
     car.add(f'{name} | Spring.{side}', _coil(a + d * size * .22, d, 36, 27, 8.5, 6.2), 'Metal | Titanium')
     shaft = tube([(sx * driven_from, y, z - 12), (sx * (hub - 40), y, z)], 17, 18)
     boots = []
@@ -71,26 +78,8 @@ def suspension(car):
     car.add('Steering rack', tube([(-380, -128, 320), (380, -128, 320)], 27, 24), 'Metal | Cast')
     front = join([box((250, 230, 170), 40, 4, (0, 6, 322)), lathe([(-118, 0), (-118, 66), (118, 66), (118, 0)], 36, 'x').move((0, 0, 326))])
     car.add('Front differential', front, 'Metal | Cast')
-    rear = join([box((270, 250, 190), 44, 4, (0, 2716, 340)), lathe([(-132, 0), (-132, 72), (132, 72), (132, 0)], 36, 'x').move((0, 2710, 343))])
-    car.add('Rear differential', rear, 'Metal | Cast')
-    car.add('Propeller shaft', tube([(0, 120, 300), (0, 1100, 262)], 30, 24), 'Metal | Steel')
-    gearbox = [box((240, 330, 230), 40, 4, (0, 1960, 370)), box((210, 420, 170), 44, 4, (0, 1590, 326)), box((160, 330, 130), 36, 4, (0, 1240, 300))]
-    car.add('Gearbox', join(gearbox), 'Metal | Cast')
-
-
-def closings(car):
-    """Fill the gap between wheel housing and bodywork behind each opening."""
-    for name, spot, radius, rest in (('front', bp.FRONT, 402, 130), ('rear', bp.REAR, 428, 130)):
-        z = float(bp.fit_z(spot['z'] + 7))
-        for end, a in (('ahead', 212), ('behind', -32)):
-            t = np.radians(a)
-            y0, z0 = spot['y'] - radius * np.cos(t), z + radius * np.sin(t)
-            rows = np.array([[(x, y0, z0), (x, y0, rest)] for x in np.linspace(560, 962, 6)])
-            g = grid(rows)
-            car.add(f'Closing panel | {name} {end}', g.two_sided(.5), 'Trim | Chassis', both=True)
 
 
 def build(car, shell=None):
     undertray(car)
     suspension(car)
-    closings(car)

@@ -43,6 +43,9 @@ export const LIVERIES = [
   { name: 'Blanc', primary: '#e8e8e4', secondary: '#e8e8e4', main: '#1e2b4d', dark: '#16181d' }
 ];
 
+// The order in which the sixteen cylinders fire, as Bugatti published it.
+export const FIRING = [1, 14, 9, 4, 7, 12, 15, 6, 13, 8, 3, 16, 11, 2, 5, 10];
+
 export const VIEW_NAMES = ['Car', 'Side', 'Rear', 'Engine', 'Wheel', 'Cockpit', 'Luggage'];
 export const MOOD_NAMES = ['Studio', 'Gallery', 'Dusk'];
 

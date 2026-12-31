@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { createAirflow } from './airflow.js';
 import { createCamera } from './camera.js';
+import { createEngine } from './engine.js';
 import { createFinishes } from './finishes.js';
 import { createJoints } from './joints.js';
 import { LIVERIES, MODES, PANELS } from './menu.js';
@@ -20,8 +21,17 @@ const ACTIONS = {
   'Wheel.FL': 'wheel', 'Wheel.FR': 'wheel', 'Wheel.RL': 'wheel', 'Wheel.RR': 'wheel'
 };
 
-const SHELL = /^(Nose|Wing panel|Sill|Quarter|Roof|Screen|Tail|Door|Window|Bonnet|Deck|WingTilt|WingLift|Spoiler|Cap|Luggage)/;
-const INTERIOR = /^(Cabin|Luggage|Engine|Chassis|Steering|Needle|Shifter|Glovebox|Start|Hazard)/;
+const SHELL = /^(Nose|Wing panel|Sill|Quarter|Roof|Screen|Tail|Door|Window|Bonnet|Deck|WingTilt|WingLift|Spoiler|Cap|Luggage|Strut rod)/;
+// Castings and pipes that fade in the cutaway to show what runs inside them.
+const CASING = /^(Block|Sump|Head|Cam cover|Manifold|Charge cooler|Bend|Air filter|Ancillaries|Reservoirs|Turbo|Exhaust|Silencer)(\.[LR])?$/;
+// As outlines only the large bodies help. Screws, clips and cables would bury the pistons.
+const OUTLINED = { shell: /^(Paint|Metal \| Brushed)/, casing: /^(Metal \| (Cast|Graphite|Satin|Titanium|Heat)|Plastic|Carbon)/ };
+const RUNNING = /^(Internals|Valve gear|Crank|Damper|Piston|Rod|Cam (intake|exhaust)|Intake valve|Exhaust valve)/;
+// Nothing of these can be seen while the car is shut, so they are left out until something opens.
+const BURIED = ['Turbo.L', 'Turbo.R', 'Exhaust.L', 'Exhaust.R', 'Sump', 'Gearbox', 'Plumbing', 'Oil system', 'Hydraulics'];
+// The cutaway puts all of this away, so that the engine stands alone in a hint of the car.
+const ASIDE = /^(Cabin|Chassis|Rear structure|Luggage|Hub\.[FR][LR])$/;
+const INTERIOR = /^(Cabin|Luggage|Engine|Chassis|Rear structure|Steering|Needle|Shifter|Glovebox|Start|Hazard|Gearbox|Plumbing|Oil system|Hydraulics)/;
 const SOFTWARE = /swiftshader|llvmpipe|softpipe|software|basic render/i;
 
 function measure(gl) {
@@ -99,11 +109,12 @@ export async function createShowroom(canvas, study, hooks, signal) {
     }`;
   if (quality.bloom) renderer.setEffects([bloom]);
 
-  const ghost = xrayMaterial();
-  const shell = [];
+  const ghost = xrayMaterial(), casing = xrayMaterial();
+  const shell = [], casings = [];
+  const motor = createEngine(joints);
   const stats = { triangles: 0, meshes: 0, materials: finishes.materials.size, joints: 0 };
   root.traverse(mesh => {
-    if (!mesh.isMesh) return;
+    if (!mesh.isMesh || mesh.isInstancedMesh) return;
     let owner = mesh.parent;
     while (owner && !owner.userData.id) owner = owner.parent;
     const id = owner?.userData.id ?? '';
@@ -112,8 +123,9 @@ export async function createShowroom(canvas, study, hooks, signal) {
     // Lacquer shows reflections, not cast shadows. The baked cavities do the rest.
     mesh.receiveShadow = !glass && !mesh.material.name.startsWith('Paint');
     // Only the outside shows up in the floor.
-    if (!INTERIOR.test(id)) mesh.layers.enable(1);
+    if (!INTERIOR.test(id) && !CASING.test(id) && !RUNNING.test(id)) mesh.layers.enable(1);
     if (SHELL.test(id)) shell.push({ mesh, material: mesh.material });
+    if (CASING.test(id)) casings.push({ mesh, material: mesh.material });
     stats.triangles += (mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count) / 3;
     stats.meshes += 1;
   });
@@ -145,7 +157,12 @@ export async function createShowroom(canvas, study, hooks, signal) {
   const motion = { speed: 0, turn: 0, air: 0, airWanted: false, wash: 0, steer: 0, steerTo: 0 };
   const lamps = { head: false, hazard: false, time: 0 };
   const apart = { now: 0, to: 0 };
-  const rays = { now: 0, to: 0 };
+  const rays = { now: 0, asked: 0 };
+  const cut = { now: 0, to: 0 };
+  const inner = ['Internals', 'Valve gear.L', 'Valve gear.R', ...joints.ids.filter(id => /^(Cam (intake|exhaust)|Intake valve|Exhaust valve)/.test(id))].map(id => joints.get(id).node);
+  const buried = BURIED.map(id => joints.get(id).node);
+  const aside = joints.ids.filter(id => ASIDE.test(id)).map(id => joints.get(id).node);
+  let bared = null;
   let nudges = 0, slow = 0, told = '';
 
   function invalidate() {
@@ -257,16 +274,45 @@ export async function createShowroom(canvas, study, hooks, signal) {
       studio.uniforms.lift.value = Math.min(.75, spread);
       alive = shadows();
     }
-    const seen = ease(rays.now, rays.to, dt, 5);
-    if (seen !== rays.now) {
-      const was = rays.now > .02, is = seen > .02;
-      rays.now = seen;
-      ghost.uniforms.level.value = seen;
-      if (was !== is) for (const part of shell) part.mesh.material = is ? ghost : part.material;
-      if (was !== is) shadows();
-      alive = true;
-    }
+    if (fade(rays, Math.max(rays.asked, cut.to), shell, dt)) alive = true;
+    if (fade(cut, cut.to, casings, dt)) alive = true;
+    ghost.uniforms.level.value = rays.now * (1 - .86 * cut.now);
+    casing.uniforms.level.value = .36 * cut.now;
+    bare();
+    if (cut.now > .02 || (apart.now > .02 && engine.rpm > 0)) {
+      // Those who asked for less motion see it stand still until they start the engine.
+      if (motor.advance(dt, engine.rpm, cut.now > .02, !calm)) alive = true;
+    } else motor.rest();
     return alive;
+  }
+
+  // Dissolve a group of parts into outlines, or bring it back.
+  function fade(state, to, parts, dt) {
+    const next = ease(state.now, to, dt, 5);
+    if (next === state.now) return false;
+    const was = state.now > .02, is = next > .02;
+    state.now = next;
+    const glass = parts === shell ? ghost : casing;
+    if (was !== is) {
+      for (const part of parts) part.mesh.material = is ? glass : part.material;
+      shadows();
+    }
+    return true;
+  }
+
+  // Draw the works only when there is a way to see them.
+  function bare() {
+    const running = cut.now > .02 || apart.now > .02;
+    const open = running || rays.now > .02 || joints.get('Deck').value > 0;
+    const state = cut.now > .02 ? 3 : running ? 2 : open ? 1 : 0;
+    if (state === bared) return;
+    bared = state;
+    for (const node of inner) node.visible = running;
+    for (const node of buried) node.visible = open;
+    for (const node of aside) node.visible = state < 3;
+    for (const { mesh, material } of shell) mesh.visible = state < 3 || OUTLINED.shell.test(material.name);
+    for (const { mesh, material } of casings) mesh.visible = state < 3 || OUTLINED.casing.test(material.name);
+    shadows();
   }
 
   function shadows() {
@@ -321,7 +367,8 @@ export async function createShowroom(canvas, study, hooks, signal) {
   }
 
   function draw() {
-    const base = view.inside ? 1.15 : 1;
+    // Loose parts carry shade from the places they came out of, so an opened-up car gets more light.
+    const base = (view.inside ? 1.15 : 1) * (1 + .6 * apart.now);
     scene.environmentIntensity = base * THREE.MathUtils.smootherstep(reveal, 0, 1);
     // Outside the floor reflects the car. In the driver's seat the mirrors do the work.
     studio.polish(!view.inside && quality.mirror);
@@ -388,6 +435,7 @@ export async function createShowroom(canvas, study, hooks, signal) {
   view.cut('Car');
   if (!calm && !quality.fixed) view.arrive(3.4);
   observer.observe(canvas);
+  bare();
   resize();
   // Compile everything before the poster lifts, so the first move is smooth.
   await renderer.compileAsync(scene, camera);
@@ -454,7 +502,8 @@ export async function createShowroom(canvas, study, hooks, signal) {
       invalidate();
     },
     explode(value) { apart.to = value; invalidate(); },
-    xray(on) { rays.to = on ? 1 : 0; invalidate(); },
+    xray(on) { rays.asked = on ? 1 : 0; invalidate(); },
+    cutaway(on) { cut.to = on ? 1 : 0; invalidate(); },
     air(on) { motion.airWanted = on; invalidate(); },
     mood(name) { studio.set(name); invalidate(); },
     livery(look) { finishes.livery(look); invalidate(); },
@@ -476,9 +525,11 @@ export async function createShowroom(canvas, study, hooks, signal) {
       airflow.dispose();
       studio.dispose();
       voice?.dispose();
-      for (const part of shell) part.mesh.material = part.material;
+      for (const part of [...shell, ...casings]) part.mesh.material = part.material;
+      motor.dispose();
       finishes.dispose();
       ghost.dispose();
+      casing.dispose();
       smear.dispose();
       root.traverse(mesh => mesh.geometry?.dispose());
       bloom.dispose();

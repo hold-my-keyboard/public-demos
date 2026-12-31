@@ -66,7 +66,7 @@ class Cubic:
         s = h - t
         y0, y1, m0, m1 = self.y[k], self.y[k + 1], self.m[k], self.m[k + 1]
         if order == 0:
-            r = (m0 * s ** 3 + m1 * t ** 3) / (6 * h) + (y0 / h - m0 * h / 6) * s + (y1 / h - m1 * h / 6) * t
+            r = (m0 * s * s * s + m1 * t * t * t) / (6 * h) + (y0 / h - m0 * h / 6) * s + (y1 / h - m1 * h / 6) * t
         elif order == 1:
             r = (-m0 * s ** 2 + m1 * t ** 2) / (2 * h) + (y1 - y0) / h - (m1 - m0) * h / 6
         else:
@@ -133,6 +133,14 @@ def rounded(corners, radii, steps=6, closed=True):
         t = np.linspace(0, 1, steps + 1)[:, None]
         out.append(centre + r * (np.sin((1 - t) * sweep) * u + np.sin(t * sweep) * w) / np.sin(sweep))
     return np.vstack(out)
+
+
+def soften(corners, radii, n=160, rounds=24):
+    """Rounded polygon whose arcs also flow into its sides, like an outline drawn by hand."""
+    p = path(rounded(corners, radii), n=n, closed=True, smooth=False)
+    for _ in range(rounds):
+        p = (np.roll(p, 1, 0) + 2 * p + np.roll(p, -1, 0)) / 4
+    return p
 
 
 def ellipse(rx, ry, n=48, centre=(0, 0), start=0, arc=2 * np.pi, power=2):

@@ -41,8 +41,11 @@ def _trace(context, start, stop):
     return out
 
 
-def _light(pieces, place):
-    """Open sky seen from every vertex with the parts placed by `place(joint, local)`."""
+def _light(pieces, place, wanted=None):
+    """Open sky seen from every vertex with the parts placed by `place(joint, local)`.
+
+    Everything casts shade. Only the `wanted` pieces are looked at, or all of them.
+    """
     v, f, spans = [], [], []
     base = 0
     for piece in pieces:
@@ -53,8 +56,9 @@ def _light(pieces, place):
                 v.append(q)
                 f.append(piece.mesh.f + base)
                 base += len(q)
-        turn, shift = place(piece.joints[0], piece.local)
-        spans.append((piece.mesh.v @ turn.T + shift, piece.mesh.n @ turn.T))
+        if wanted is None or piece in wanted:
+            turn, shift = place(piece.joints[0], piece.local)
+            spans.append((piece.mesh.v @ turn.T + shift, piece.mesh.n @ turn.T))
     ground = np.array([(-6000, -6000, 0), (6000, -6000, 0), (6000, 8000, 0), (-6000, 8000, 0)], float)
     v.append(ground)
     f.append(np.array([(0, 1, 2), (0, 2, 3)]) + base)
@@ -64,9 +68,22 @@ def _light(pieces, place):
     return spread(_trace, len(p), (tree, p, n, rays, [Vector(r) for r in rays]))
 
 
-def occlude(pieces, *places):
-    """Fill in Piece.occlusion from one or more poses."""
-    light = np.max([_light(pieces, place) for place in places], axis=0)
-    ends = np.cumsum([len(piece.mesh.v) for piece in pieces])
-    for piece, part in zip(pieces, np.split(light, ends[:-1])):
+def occlude(pieces, *places, apart=None, share=lambda joint: 0.0):
+    """Fill in Piece.occlusion from one or more poses.
+
+    `apart` is the pose with everything pulled to pieces. `share` says how much of its light a joint
+    keeps, so that parts which only come to light then are not black.
+    """
+    # What is always shut in gets its shading from the exploded pose alone.
+    seen = [piece for piece in pieces if share(piece.joints[0]) < .9]
+    light = np.max([_light(pieces, place, seen) for place in places], axis=0)
+    ends = np.cumsum([len(piece.mesh.v) for piece in seen])[:-1]
+    for piece in pieces:
+        piece.occlusion = np.zeros(len(piece.mesh.v))
+    for piece, part in zip(seen, np.split(light, ends)):
         piece.occlusion = np.clip(part, 0, 1)
+    loose = [piece for piece in pieces if share(piece.joints[0]) > 0]
+    if apart and loose:
+        ends = np.cumsum([len(piece.mesh.v) for piece in loose])[:-1]
+        for piece, free in zip(loose, np.split(_light(pieces, apart, loose), ends)):
+            piece.occlusion = np.clip(np.maximum(piece.occlusion, free * share(piece.joints[0])), 0, 1)

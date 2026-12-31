@@ -9,6 +9,8 @@ from kernel.solids import rotation
 from look.materials import material
 
 ROOT, BODY = 'Car', 'Body'
+# Joints inside the engine. They follow the crank, not a switch.
+RUNNING = ('Crank', 'Damper', 'Piston', 'Rod', 'Cam intake', 'Cam exhaust', 'Intake valve', 'Exhaust valve')
 
 
 def chain(car, name):
@@ -20,10 +22,10 @@ def chain(car, name):
     return out[::-1]
 
 
-def aim(car, j, turn, shift, amounts):
+def aim(car, j, turn, shift, amounts, apart=0):
     """Turn that keeps one end of a strut pointing at the other, inside its moved parent."""
     other = car.joints[j.target]
-    far_turn, far_shift = pose(car, other.parent, amounts)
+    far_turn, far_shift = pose(car, other.parent, amounts, apart=apart)
     here, there = np.asarray(j.pivot, float), np.asarray(other.pivot, float)
     rest = unit(there - here)
     now = unit(turn.T @ (far_turn @ there + far_shift - (turn @ here + shift)))
@@ -32,13 +34,18 @@ def aim(car, j, turn, shift, amounts):
     return rotation(axis, np.degrees(np.arctan2(size, along))) if size > 1e-9 else np.eye(3)
 
 
-def pose(car, name, amounts, local=False):
-    """Rotation and offset, in millimetres, of a joint with its parents moved."""
+def pose(car, name, amounts, local=False, apart=0):
+    """Rotation and offset, in millimetres, of a joint with its parents moved.
+
+    `apart` is the share by which the car is pulled to pieces.
+    """
     turn, shift = np.eye(3), np.zeros(3)
     for j in chain(car, name):
         value = amounts(j)
+        if apart:
+            shift = turn @ np.asarray(j.explode, float) * apart + shift
         if j.kind == 'aim':
-            r = aim(car, j, turn, shift, amounts)
+            r = aim(car, j, turn, shift, amounts, apart)
             step = np.asarray(j.pivot) - r @ np.asarray(j.pivot)
         elif j.kind in ('hinge', 'spin') and value:
             r = rotation(j.axis, value)
@@ -51,15 +58,14 @@ def pose(car, name, amounts, local=False):
         turn = turn @ r
     if local:
         j = car.joints[name]
-        r = rotation((0, 0, 1), j.rest)
         shift = turn @ np.asarray(j.pivot, float) + shift
-        turn = turn @ r
+        turn = turn @ j.turned
     return turn, shift
 
 
 def opened(j):
     """Everything that hides an interior surface stands open. The wheels stay straight."""
-    if j.kind == 'spin' or j.name.startswith(('Hub', 'Steering', 'Needle', 'Shifter')):
+    if j.kind == 'spin' or j.name.startswith(('Hub', 'Steering', 'Needle', 'Shifter', *RUNNING)):
         return 0
     if j.name == 'WingTilt':
         return 15
@@ -114,6 +120,8 @@ def assemble(car, pieces, textures):
                 o['label'] = j.label
             if any(j.explode):
                 o['explode'] = to_gltf(np.asarray(j.explode, float) / 1000)
+            for key, value in j.data.items():
+                o[key] = to_gltf(blend.world(value)) if isinstance(value, tuple) else value
     for piece in pieces:
         me = None
         for joint in piece.joints:
@@ -132,8 +140,9 @@ def assemble(car, pieces, textures):
             o = bpy.data.objects.new(name, me)
             scene.collection.objects.link(o)
             o.parent = nodes[joint]
-            if piece.local and car.joints[joint].rest:
-                o.rotation_euler = (0, 0, np.radians(car.joints[joint].rest))
+            if piece.local:
+                o.rotation_mode = 'QUATERNION'
+                o.rotation_quaternion = Matrix(car.joints[joint].turned.tolist()).to_quaternion()
     for o in nodes.values():
         del o['drawn_at']
     return nodes

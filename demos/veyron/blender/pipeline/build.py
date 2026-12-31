@@ -27,7 +27,7 @@ from shape.panels import Shell  # noqa: E402
 
 DEMO = HERE.parent
 MODULES = (doors, trunk, engine, bodywork, front, tail, wheels, glazing, cabin, chassis)
-OPEN_VIEWS = {'door': ('Door',), 'luggage': ('Bonnet',), 'engine open': ('Deck',)}
+OPEN_VIEWS = {'door': ('Door',), 'luggage': ('Bonnet',), 'engine open': ('Deck',), 'engine bay': ('Deck',), 'bay left': ('Deck',)}
 
 
 def arguments():
@@ -72,7 +72,9 @@ def model(tick):
     pieces, before, after = optimise.optimise(car)
     tick(f'{before:,} triangles thinned to {after:,} in {len(pieces)} meshes')
     occlusion.occlude(pieces, lambda joint, local: assembly.pose(car, joint, lambda j: 0, local),
-                      lambda joint, local: assembly.pose(car, joint, assembly.opened, local))
+                      lambda joint, local: assembly.pose(car, joint, assembly.opened, local),
+                      apart=lambda joint, local: assembly.pose(car, joint, lambda j: 0, local, apart=1),
+                      share=lambda joint: groups.light_from_apart(car, joint))
     tick('occlusion traced')
     return car, pieces
 
@@ -113,7 +115,8 @@ def main():
         blend.use_gpu(scene)
         pick_card(args.card)
         review(args, car, nodes, scene, tick)
-        return
+        if not any((args.glb, args.blend, args.shadow, args.poster, args.cover, args.airflow)):
+            return
     showreel.animate(car, nodes)
     if args.glb:
         args.glb.parent.mkdir(parents=True, exist_ok=True)
@@ -125,7 +128,8 @@ def main():
     if args.shadow:
         studio.ground_shadow(scene, str(args.shadow))
         tick(args.shadow.name)
-    studio.light(scene)
+    if not args.views:
+        studio.light(scene)
     # The gallery card is squarer than the viewer, so it gets a picture of its own.
     for name, path, size in (('cover', args.cover, (1400, 1100)), ('poster', args.poster, (1920, 1200))):
         if path:

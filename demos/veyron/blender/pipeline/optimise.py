@@ -7,20 +7,23 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 from kernel.curves import unit
-from kernel.mesh import Mesh, blend_corners, join
+from kernel.mesh import Mesh, blend_corners, join, pieces
 from look.textures import TILE
-from parts.cabin import box_uv
+from parts.surfaces import box_uv
 
 from .parallel import spread
 
 # Share of triangles kept. Flat painted sheets give up the most, lettering nothing.
 KEEP = {'Paint': .34, 'Glass': .34, 'Trim | Chassis': .34, 'Trim | Black': .46, 'Trim': .55, 'Carbon': .36, 'Leather | Stitch': .5,
         'Leather': .46, 'Carpet': .4, 'Suede': .4, 'Rubber | Tyre': .60, 'Rubber | Letter': 1, 'Rubber': .42, 'Metal | Mesh': 1,
-        'Metal | Polished': .52, 'Metal': .54, 'Dial | Mark': 1, 'Dial': .8, 'Badge | White': 1, 'Mirror': .5, 'Light': .6,
+        'Metal | Polished': .8, 'Metal': .54, 'Dial | Mark': 1, 'Dial': .8, 'Badge | White': 1, 'Mirror': .5, 'Light': .6,
         'Brake': .5, 'Badge': .6}
 
+SMALL = 400            # Connected bodies with fewer triangles than this are left alone,
+WHOLE = 3000           # and so is everything of one finish on one joint when it adds up to less than this.
 
-@dataclass
+
+@dataclass(eq=False)
 class Piece:
     material: str
     mesh: Mesh
@@ -60,6 +63,11 @@ def _weld(m, digits=3):
     f = index.ravel()[m.f]
     ok = (f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 2] != f[:, 0])
     return m.v[first], f[ok]
+
+
+def _used(v, f):
+    keep, index = np.unique(f, return_inverse=True)
+    return v[keep], index.reshape(-1, 3)
 
 
 def _decimate(v, f, share):
@@ -111,9 +119,19 @@ def _shade(context, start, stop):
 
 def thin(m, share):
     v, f = _weld(m)
-    if share < 1 and len(f) > 300:
-        v, f = _decimate(v, f, share)
-    face = unit(np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]))
+    if share < 1 and len(f) > WHOLE:
+        # Screws, caps and letters are already as plain as they can be. Only larger bodies give something up.
+        label = pieces(Mesh(v, f))
+        _, index, count = np.unique(label, return_inverse=True, return_counts=True)
+        small = count[index] <= SMALL
+        if not small.all():
+            a, b = _decimate(*_used(v, f[~small]), share)
+            c, d = _used(v, f[small])
+            v, f = np.vstack([a, c]), np.vstack([b, d + len(a)])
+    # Slivers without an area have no direction to be lit from.
+    cross = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    solid = np.linalg.norm(cross, axis=1) > 1e-6
+    f, face = f[solid], unit(cross[solid])
     tree = BVHTree.FromPolygons([Vector(p) for p in m.v], m.f.tolist())
     corner = spread(_shade, len(f), (tree, m, v, f, face)).reshape(-1, 3)
     source = f.ravel()
@@ -125,9 +143,9 @@ def thin(m, share):
 
 
 def optimise(car):
-    pieces = gather(car)
-    before = sum(len(p.mesh.f) * len(p.joints) for p in pieces)
-    for p in pieces:
+    merged = gather(car)
+    before = sum(len(p.mesh.f) * len(p.joints) for p in merged)
+    for p in merged:
         source = p.mesh
         if p.material == 'Metal | Turned':
             continue              # Its layout follows the console, so leave it whole.
@@ -135,5 +153,5 @@ def optimise(car):
         p.mesh = thin(source, 1 if p.local and p.material == 'Metal | Polished' else keep_share(p.material))
         if p.material in TILE:
             p.mesh = box_uv(p.mesh, TILE[p.material])
-    after = sum(len(p.mesh.f) * len(p.joints) for p in pieces)
-    return pieces, before, after
+    after = sum(len(p.mesh.f) * len(p.joints) for p in merged)
+    return merged, before, after

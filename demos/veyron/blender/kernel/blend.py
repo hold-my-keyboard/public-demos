@@ -27,15 +27,6 @@ def mesh_data(name, m):
     return me
 
 
-def add_object(name, m, material=None, collection=None):
-    me = mesh_data(name, m)
-    if material is not None:
-        me.materials.append(material)
-    o = bpy.data.objects.new(name, me)
-    (collection or bpy.context.scene.collection).objects.link(o)
-    return o
-
-
 def clear():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.scene.unit_settings.length_unit = 'MILLIMETERS'

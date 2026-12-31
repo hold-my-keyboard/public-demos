@@ -15,7 +15,7 @@ Choose **Bugatti Veyron 16.4** in the gallery to open the [showroom](http://127.
 - **Open** works the doors, windows, bonnet, engine cover, filler caps, glovebox and rear wing, singly or all together.
 - **Drive** starts the W16. Handling, Top speed and Air brake set the speed, ride height, wing angle and needles.
 - **Colour** offers eight two-tone finishes, or mix your own paint and leather.
-- **Look inside** has an X-ray, airflow over the body, and a slider that takes the car apart.
+- **Look inside** has an X-ray, a cutaway of the W16 running in its real firing order, airflow over the body, and a slider that takes the car and its engine apart.
 - The buttons along the top move the camera, including into the driver’s seat, where the mirrors show what is behind you. The moon icon switches between studio, gallery and dusk lighting.
 
 This is an independent study, not affiliated with or endorsed by Bugatti.

@@ -1,4 +1,5 @@
 """Sorts the static parts into assemblies that can be hidden or pulled apart."""
+from .assembly import RUNNING, chain
 
 # name: (part name prefixes, exploded offset in millimetres). A pair gets .L and .R.
 ASSEMBLIES = {
@@ -6,14 +7,15 @@ ASSEMBLIES = {
     'Wing panel': (('Fender', 'Liner | Fender'), (430, -90, 170)),
     'Sill': (('Rocker', 'Sill', 'Liner | Rocker', 'Undertray | Edge'), (470, 0, -20)),
     'Quarter': (('Quarter', 'Rear corner', 'Scoop', 'Filler', 'Liner | Quarter', 'Tail | Reflector'), (520, 150, 60)),
-    'Roof': (('Roof', 'Headliner', 'Visor', 'Interior mirror', 'Window | Gutter'), (0, 40, 820)),
+    'Roof': (('Roof', 'Headliner', 'Visor', 'Interior mirror', 'Window | Gutter'), (0, 40, 1150)),
     'Screen': (('Windscreen', 'Cowl', 'Wiper'), (0, -330, 640)),
-    'Tail': (('Tail', 'Plate', 'Exhaust |', 'Diffuser', 'Wing well', 'Wing strut | Cylinder'), (0, 860, 0)),
+    'Tail': (('Tail', 'Plate', 'Exhaust |', 'Diffuser', 'Wing well', 'Wing strut | Cylinder'), (0, 1080, 0)),
     'Cabin': (('Dashboard', 'Console', 'Clock', 'Radio', 'Climate', 'Shifter', 'Dial', 'Binnacle', 'Steering |', 'Column', 'Seat', 'Belt',
-               'Tub', 'Tunnel', 'Rear trim', 'Bulkhead', 'Pedals', 'Vent |', 'Glovebox', 'Door jamb'), (0, 0, 330)),
+               'Tub', 'Tunnel', 'Rear trim', 'Bulkhead', 'Pedals', 'Vent |', 'Glovebox', 'Door jamb', 'Light switch', 'Speed key'), (0, 0, 420)),
     'Luggage': (('Luggage', 'Case'), (0, -200, 420)),
-    'Engine': (('Charge cooler', 'Coolant', 'Hose', 'Inlet tube', 'Valley', 'Engine |', 'Turbo', 'Bay', 'Silencer', 'Exhaust | Catalyst',
-                'Exhaust | Hidden'), (0, 260, 520)),
+    'Engine': (('Engine |',), (0, 120, 640)),
+    'Rear structure': (('Bay',), (0, 0, 0)),
+    'Silencer': (('Silencer', 'Exhaust | Hidden'), (0, 560, 60)),
 }
 PAIRED = ('Wing panel', 'Sill', 'Quarter')
 
@@ -45,4 +47,10 @@ def sort(car):
         elif name in ('WingLift', 'Spoiler'):
             joint.parent = 'Tail'
         elif name.startswith('Strut base'):
-            joint.parent = 'Engine'
+            joint.parent = 'Chassis'
+
+
+def light_from_apart(car, name):
+    """How much of its shading in pieces a part keeps when the car is whole."""
+    home = {j.name for j in chain(car, name)}
+    return .92 if 'Internals' in home or name.startswith(RUNNING) or 'Valve gear' in name else .64 if 'Engine' in home else 0.0

@@ -3,30 +3,17 @@ import numpy as np
 
 from kernel.curves import Cubic, Outline, chord, ellipse, monotone, path, rounded, smoothstep, unit
 from kernel.mesh import Mesh, autosmooth, facing_out, grid, hem, join, offset, trim, vertex_normals
-from kernel.solids import box, cap, extrude, frame, lathe, place, rotation, rounded_rect, sweep, text, tube
+from kernel.solids import box, cap, extrude, frame, lathe, lift, place, rotation, rounded_rect, sweep, text, tube
 from shape import blueprint as bp
 from shape.fields import ahead, behind, line
 
+from .controls import pedals, shifter, steering, switches
 from .kit import Caster, emblem
+from .surfaces import box_uv
 
-WHEEL = np.array([393.0, 806.0, 768.0])
-WHEEL_AXIS = unit([0, .954, .30])
 DIALS = np.array([393.0, 668.0, 819.0])
 SEAT_X = 392.0
-
-
-def box_uv(m, tile):
-    """Planar texture coordinates from the dominant axis of every triangle."""
-    face = np.abs(m.n[m.f].mean(1)).argmax(1)
-    parts = []
-    for axis in range(3):
-        f = m.f[face == axis]
-        if not len(f):
-            continue
-        q = Mesh(m.v, f, m.n).compact()
-        u, w = [(1, 2), (0, 2), (0, 1)][axis]
-        parts.append(q.copy(uv=q.v[:, [u, w]] / tile))
-    return join(parts)
+START = 656.0           # Start button, measured down the console from the windscreen.
 
 
 # Dashboard ------------------------------------------------------------------------------
@@ -64,47 +51,63 @@ def dashboard(car, shell):
     rest = trim(skin, lambda q: -zone(0)(q), 1.2, 1, 10)
     door = trim(skin, zone(0), 1.6, 1, 10)
     car.joint('Glovebox', pivot=(-412, 662, 632), axis=(-1, 0, 0), kind='hinge', travel=(0, 52), label='Glovebox')
-    car.add('Dashboard | Leather', join([rest, hem(rest, 1, 5, where=lambda p: (p[:, 2] < 730) & (p[:, 1] > 610)
-                                                   & (p[:, 2] > 622) & (p[:, 0] < -190) & (p[:, 0] > -634))]), 'Leather | Dark')
+    lipped = hem(rest, 1, 5, where=lambda p: (p[:, 2] < 730) & (p[:, 1] > 610) & (p[:, 2] > 622) & (p[:, 0] < -190) & (p[:, 0] > -634))
+    # The upper volume is dark. Below the glovebox the lighter hide of the tunnel takes over.
+    upper = trim(rest, lambda q: 629 - q.v[:, 2], .6, 1, 8)
+    lower = trim(rest, lambda q: q.v[:, 2] - 629, .6, 1, 8)
+    car.add('Dashboard | Leather', join([upper, lipped]), 'Leather | Dark')
+    car.add('Dashboard | Lower', lower, 'Leather | Main')
     car.add('Glovebox | Lid', join([door, hem(door, 1.4, 9), offset(door, -10).flip()]), 'Leather | Dark', 'Glovebox')
-    ring = np.column_stack([lid.p[:, 0], np.full(len(lid.p), 684.0), lid.p[:, 1]])
+    cast = Caster(skin)
+    on = lambda xz: cast.cast(np.column_stack([np.asarray(xz)[:, 0], np.full(len(xz), 1500.0), np.asarray(xz)[:, 1]]), (0, -1, 0))
+    # The mouth of the bin follows the curve of the dashboard, just behind its skin.
+    mouth, out = on(lid.p)
+    ring = mouth - out * 7
     c = ring.mean(0)
     walls = [ring + [0, -2, 0], c + (ring - c) * [.97, 1, .92] - [0, 60, 0], c + (ring - c) * [.94, 1, .85] - [0, 210, 0]]
     bin_ = grid(np.array(walls), wrap_u=True)
     bin_ = bin_ if ((bin_.v - c) * bin_.n)[:, [0, 2]].sum() < 0 else bin_.flip()
     car.add('Glovebox | Bin', join([bin_, cap(walls[-1], (0, 1, 0))]), 'Suede')
-    cast = Caster(skin)
-    on = lambda xz: cast.cast(np.column_stack([np.asarray(xz)[:, 0], np.full(len(xz), 1500.0), np.asarray(xz)[:, 1]]), (0, -1, 0))
-    p, n = on(np.array([(-168, 742), (168, 742)]))
-    knob = lathe([(-3, 17), (4, 17), (8, 14.5), (9.5, 9), (10, 0)], 40, 'z')
-    car.add('Dashboard | Release knobs', join([place(knob, a, b) for a, b in zip(p, n)]), 'Metal | Polished')
+    # Round push buttons either side of the console. They face the seats, whatever the dashboard does behind them.
+    p, _ = on(np.array([(-212, 744), (212, 744)]))
+    face = unit([0, .94, .34])
+    knob = lathe([(-34, 17), (2, 17), (3, 20), (6, 20), (8, 18.4), (7, 16.4), (8.6, 15.4), (10, 9), (10.4, 0)], 48, 'z', sharp=24)
+    car.add('Dashboard | Release knobs', join([place(knob, a + face * 2, face) for a in p]), 'Metal | Polished')
 
     # Stitched seam along the brow, and the demister slot under the screen.
     x = np.concatenate([np.linspace(-745, -140, 100), np.linspace(140, 745, 100)])
     seam, m = cast.from_above(np.column_stack([x, np.full(200, 0.0) + np.array([dash_profile(v, base)[4, 0] for v in x])]))
-    car.add('Dashboard | Stitching', join([box((4.6, 1.3, 1.2), .4, 1, q) for q in seam + m * .5]), 'Leather | Stitch')
+    car.add('Dashboard | Stitching', join([box((4.6, 1.3, 1.2), .4, 0, q) for q in seam + m * .5]), 'Leather | Stitch')
     slot, m = cast.from_above(np.column_stack([np.linspace(-560, 560, 80), np.interp(np.abs(np.linspace(-560, 560, 80)),
                                                                                     base[:, 0], base[:, 1]) + 82]))
     car.add('Dashboard | Demister', sweep(slot + m * .5, rounded_rect(2.4, 17, 1), up=m), 'Trim | Black')
+    # Cover seams: one sweeps from the console to the screen on each side, one outlines the airbag.
+    lines = [np.array([(sx * x, y) for x, y in ((176, 640), (190, 590), (236, 530), (322, 486), (430, 462), (560, 452))]) for sx in (1, -1)]
+    lines.append(rounded(np.array([(-262, 652), (-262, 560), (-318, 516), (-590, 508), (-640, 560), (-640, 652)], float), 34, closed=False))
+    seams = []
+    for q in lines:
+        p, m = cast.from_above(path(q, n=70, smooth=len(q) < 10))
+        seams.append(tube(p + m * .1, .9, 6))
+    car.add('Dashboard | Seams', join(seams), 'Trim | Black')
+    p, m = on(np.array([(-560, 768)]))
+    car.add('Dashboard | Airbag mark', place(text('AIRBAG', 9, .3, .01, 0, 1.15), p[0], m[0]), 'Trim | Surround')
     end_vents(car, cast)
     return cast
 
 
 def end_vents(car, cast):
-    """Tall lens-shaped outlets at both ends of the dashboard."""
+    """Narrow lens-shaped outlets at both ends of the dashboard."""
     t = np.linspace(0, 2 * np.pi, 56, endpoint=False)
-    outline = np.stack([31 * np.sign(np.cos(t)) * np.abs(np.cos(t)) ** 1.15, 78 * np.sin(t)], 1)
+    outline = np.stack([13 * np.sign(np.cos(t)) * np.abs(np.cos(t)) ** 1.1, 43 * np.sin(t)], 1)
     p, n = cast.cast([(704, 1500, 744)], (0, -1, 0))
     axis = unit(n[0] * [1, 1, .4])
     put = lambda m: place(m, p[0] + axis * 2, axis)
     lens = lambda k, z: np.column_stack([outline * k, np.full(56, z)])
-    bezel = grid(np.array([lens(1.34, -4), lens(1.30, 4), lens(1.16, 7), lens(1.02, 5), lens(.98, -12)]), wrap_u=True)
+    bezel = grid(np.array([_grown(lens(1, 0)[:, :2], 6) @ np.eye(2, 3) + [0, 0, -4], _grown(lens(1, 0)[:, :2], 5) @ np.eye(2, 3) + [0, 0, 3.4], _grown(lens(1, 0)[:, :2], 2.4) @ np.eye(2, 3) + [0, 0, 5], lens(1, 3.4), lens(.97, -14)]), wrap_u=True)
     car.add('Vent | Bezel', put(bezel if bezel.n[:, 2].mean() > 0 else bezel.flip()), 'Metal | Satin', both=True)
-    car.add('Vent | Dark', put(cap(lens(.98, -11), (0, 0, 1))), 'Trim | Black', both=True)
-    slats = []
-    for x in (-13, 0, 13):
-        h = 78 * np.sqrt(max(1 - (abs(x) / 31) ** 1.5, 0)) * .95
-        slats.append(sweep([(x * .8, -h, -2), (x * 1.1, 0, 4), (x * .8, h, -2)], ellipse(1.6, 6, 12), up=(0, 0, 1)))
+    car.add('Vent | Dark', put(cap(lens(.98, -13), (0, 0, 1))), 'Trim | Black', both=True)
+    # One upright vane with a small tab to turn it.
+    slats = [sweep([(0, -40, -3), (0, 0, 1), (0, 40, -3)], ellipse(1.3, 5, 12), up=(0, 0, 1)), box((7, 15, 5), 2, 2, (0, 0, 4))]
     car.add('Vent | Slats', put(join(slats)), 'Metal | Polished', both=True)
 
 
@@ -185,7 +188,7 @@ def console(car):
         vent(car, dial, x, 128, 'L' if x > 0 else 'R')
     button = lathe([(-2, 19), (3, 19), (5, 17.6), (5, 16.6)], 48, 'z')
     car.add('Console | Hazard ring', dial(button, 0, 152), 'Metal | Polished')
-    for name, at, label in (('Hazard', 152, 'Hazard lights'), ('Start', c.length - 36, 'Start button')):
+    for name, at, label in (('Hazard', 152, 'Hazard lights'), ('Start', START, 'Start button')):
         p, n = c(np.array([[0, at]]), 0)
         car.joint(name, pivot=tuple(p[0]), axis=tuple(-n[0]), kind='slide', travel=(0, 2.2), label=label)
     car.add('Console | Hazard', dial(lathe([(1, 16.5), (5.5, 15.4), (7, 10), (7.4, 0)], 40, 'z'), 0, 152), 'Badge | Enamel', 'Hazard')
@@ -198,9 +201,9 @@ def console(car):
     rotary(car, c, 366, 'CLIMATE', '21')
     shifter(car, c)
     start = lathe([(-1, 23), (4, 23), (6, 21.4), (6, 20), (3.4, 19.4)], 56, 'z')
-    car.add('Console | Start ring', dial(start, 0, c.length - 36), 'Metal | Polished')
-    car.add('Console | Start button', dial(lathe([(2, 19), (5.6, 18.4), (6.6, 14), (6.9, 0)], 48, 'z'), 0, c.length - 36), 'Metal | Satin', 'Start')
-    car.add('Console | Start text', dial(text('START', 7.2, .3, .01, 0, 1.1).move((0, 0, 6.8)), 0, c.length - 36), 'Trim | Black', 'Start')
+    car.add('Console | Start ring', dial(start, 0, START), 'Metal | Polished')
+    car.add('Console | Start button', dial(lathe([(2, 19), (5.6, 18.4), (6.6, 14), (6.9, 0)], 48, 'z'), 0, START), 'Metal | Satin', 'Start')
+    car.add('Console | Start text', dial(text('START', 7.2, .3, .01, 0, 1.1).move((0, 0, 6.8)), 0, START), 'Trim | Black', 'Start')
     return c
 
 
@@ -215,9 +218,10 @@ def _up(m):
     return m if (m.n[:, 1] + m.n[:, 2]).mean() > 0 else m.flip()
 
 
-def _lens(half, high, n=30):
-    x = np.linspace(-1, 1, n)
-    y = (1 - np.abs(x) ** 2.2) * high
+def _lens(half, high, n=46):
+    """Slender leaf with rounded ends, as around the radio and climate keys."""
+    x = np.sin(np.linspace(-np.pi / 2, np.pi / 2, n))
+    y = _taper(x) * high
     return np.vstack([np.column_stack([x * half, -y]), np.column_stack([x[::-1] * half, y])[1:-1]])
 
 
@@ -254,7 +258,7 @@ def vent(car, dial, x, s, side):
 def rotary(car, c, s, word, reading):
     """Knurled knob with a small display, between two lens-shaped keypads."""
     tag = 'Radio' if word == 'EB' else 'Climate'
-    pods = extrude(_lens(108, 23), 5, 1.8, holes=[_half(-1), _half(1)])
+    pods = extrude(_lens(108, 24), 5, 1.8, holes=[_half(-1), _half(1)])
     car.add(tag + ' | Frame', c.wrap(pods, 0, s), 'Metal | Polished')
     car.add(tag + ' | Keys', join([c.wrap(extrude(_half(k), 3.4, .5), 0, s) for k in (-1, 1)]), 'Trim | Black')
     bar = join([c.wrap(box((46, 2.2, 1.2), .5, 1, (k * 66, 0, 4)), 0, s) for k in (-1, 1)])
@@ -263,7 +267,8 @@ def rotary(car, c, s, word, reading):
         else [('FAN', -78, 5), ('AC', -62, -8), ('AUTO', 62, 8), ('ECON', 62, -8), ('\u2212', 86, -4), ('+', 86, 4)]
     car.add(tag + ' | Key labels', join([c.wrap(text(t, 4.2, .15, 0, 0, 1.05, resolution=1), x, s - y, 3.6) for t, x, y in labels]), 'Dial | Mark')
     a = np.linspace(0, 2 * np.pi, 120, endpoint=False)
-    knurl = 37 - .9 * (np.sin(a * 30) > .55)
+    # Smooth rim with eight finger notches.
+    knurl = 37 - 1.7 * np.exp(-(((np.degrees(a) + 22.5) % 45 - 22.5) / 3.6) ** 2)
     rings = [np.column_stack([np.cos(a) * knurl * k, np.sin(a) * knurl * k, np.full(120, z)]) for k, z in
              ((1, -2), (1, 14), (.965, 17), (.93, 18.4), (.86, 18.4), (.84, 16.6))]
     ring = grid(np.array(rings), wrap_u=True)
@@ -276,35 +281,15 @@ def rotary(car, c, s, word, reading):
     car.add(tag + ' | Maker', c.bend(top, 0, s, 1), 'Dial | Mark')
 
 
+def _taper(x):
+    return np.maximum(1 - np.abs(x) ** 2.4, 0) ** .5
+
+
 def _half(side):
-    x = np.linspace(41, 98, 22)
-    y = (1 - (x / 108) ** 2.2) * 23 - 3.4
+    x = 41 + 59 * np.sin(np.linspace(0, np.pi / 2, 24))
+    y = np.maximum(_taper(x / 108) * 24 - 5.2, .6)
     q = np.vstack([np.column_stack([x, -y]), np.column_stack([x[::-1], y[::-1]])])
     return q if side > 0 else (q * [-1, 1])[::-1]
-
-
-def shifter(car, c):
-    s = 508
-    plate = extrude(ellipse(80, 60, 80, power=2.5), 4, 1.6)
-    car.add('Shifter | Plate', c.wrap(plate, 0, s), 'Metal | Polished')
-    slots = join([c.wrap(box((26, 2.4, .8), .3, 1, (-36, y, 4.2)), 0, s) for y in (40, 34, 28)])
-    keys = join([c.wrap(extrude(rounded_rect(19, 12, 2.4), 1.4, .5), x, s + 41, 3.6) for x in (-34, -11, 12, 35)])
-    car.add('Shifter | Slots', slots, 'Trim | Black')
-    car.add('Shifter | Keys', keys, 'Metal | Satin')
-    car.add('Shifter | Collar', c.bend(lathe([(0, 44), (6, 44), (10, 40), (12, 33), (8, 28), (4, 26)], 72, 'z'), 0, s, 3), 'Metal | Polished')
-    p, n = c(np.array([[0, s]]), 8)
-    car.joint('Shifter', pivot=tuple(p[0]), axis=(1, 0, 0), kind='hinge', travel=(-9, 9), label='Gear lever')
-    lean = unit([0, .05, 1])
-    stalk = p[0] + lean * np.array([[0], [26], [44]])
-    car.add('Shifter | Stem', tube(stalk, [15, 12, 13], 28), 'Metal | Polished', 'Shifter')
-    t = np.linspace(0, 1, 26)
-    spine = p[0] + lean * (40 + 104 * t)[:, None] + np.column_stack([np.zeros(26), -13 * np.sin(np.pi * t * .9), np.zeros(26)])
-    wide = np.interp(t, [0, .1, .45, .8, .95, 1], [14, 17.5, 16.5, 21, 21.5, 20])
-    deep = np.interp(t, [0, .1, .45, .8, .95, 1], [15, 21, 18.5, 24, 25, 23.5])
-    car.add('Shifter | Grip', box_uv(sweep(spine, ellipse(1, 1, 36, power=2.3), up=(0, 1, 0), scale=np.stack([wide, deep], 1)), 90),
-            'Leather | Dark', 'Shifter')
-    top = lathe([(-2, 1), (3, .99), (7, .86), (9, .5), (9.6, 0)], 48, 'z').turn(np.diag([20.4, 24, 1])).turn(frame(lean, (0, 1, 0))).move(spine[-1])
-    car.add('Shifter | Crown', top, 'Metal | Polished', 'Shifter')
 
 
 # Instruments ----------------------------------------------------------------------------
@@ -347,6 +332,10 @@ def instruments(car):
         car.add(f'Dial {name} | Boss', put(lathe([(-24, r * .13), (-20, r * .12), (-19, 0)], 28, 'z'), x, y), 'Trim | Gloss', 'Needle.' + name)
         car.add(f'Dial {name} | Glass', put(cap_disc(r - 2.6, 3), x, y), 'Glass | Lens')
     car.add('Dial Tach | Cipher', put(emblem(8, .3, .05).move((0, 16, -24.6)), -8, 8), 'Dial | Mark')
+    # Trip display in the open foot of the rev counter.
+    car.add('Dial Tach | Display', put(extrude(rounded_rect(50, 17, 3), .5).move((0, -40, -24.9)), -8, 8), 'Dial | Screen')
+    lines = [text('P', 8, .15, .01).move((-18, -40, -24.2)), text('002 407 km', 4.4, .15, 0, 0, 1.05, resolution=1).move((6, -40, -24.2))]
+    car.add('Dial Tach | Reading', put(join(lines), -8, 8), 'Dial | Mark')
 
     # Black pod behind the dials and the leather brow over them.
     t = np.linspace(0, 2 * np.pi, 90, endpoint=False)
@@ -363,52 +352,8 @@ def instruments(car):
     out = brow.v - at(0, 0)
     brow = brow if (out * brow.n).sum() > 0 else brow.flip()
     car.add('Binnacle | Brow', box_uv(brow, 180), 'Leather | Dark')
-
-
-# Steering wheel -------------------------------------------------------------------------
-
-def steering(car):
-    turn = frame(WHEEL_AXIS, (0, 0, 1))
-    put = lambda m: m.turn(turn).move(WHEEL)
-    car.joint('Steering', pivot=tuple(WHEEL), axis=tuple(WHEEL_AXIS), kind='hinge', travel=(-220, 220), label='Steering wheel')
-    t = np.linspace(0, 2 * np.pi, 160, endpoint=False)
-    # Thicker where the hands rest at ten and two, slimmer at the foot.
-    grip = 1 + .13 * np.exp(-((np.degrees(np.arccos(np.clip(np.cos(t - np.radians(28)), -1, 1)))) / 13) ** 2) \
-        + .13 * np.exp(-((np.degrees(np.arccos(np.clip(np.cos(t - np.radians(152)), -1, 1)))) / 13) ** 2)
-    rim = sweep(np.column_stack([171 * np.cos(t), 171 * np.sin(t), np.zeros(160)]), ellipse(15.5, 17.5, 28, power=2.2), closed=True,
-                up=(0, 0, 1), scale=grip, sharp=80)
-    car.add('Steering | Rim', put(rim.copy(uv=rim.uv * [1.1, 1.1])), 'Leather | Dark', 'Steering')
-    seam = [np.array([(171 - 15.8) * np.cos(a), (171 - 15.8) * np.sin(a), 0]) for a in np.linspace(0, 2 * np.pi, 200, endpoint=False)]
-    car.add('Steering | Stitching', put(join([box((1.3, 1.3, 7), .3, 1, q) for q in seam])), 'Leather | Stitch', 'Steering')
-    hub = lathe([(-46, 60), (-30, 70), (-8, 74), (6, 73), (11, 69), (12, 62), (10, 57), (7, 55)], 96, 'z')
-    car.add('Steering | Hub', put(hub), 'Metal | Polished', 'Steering')
-    car.add('Steering | Pad', put(lathe([(4, 55.5), (9, 54), (12.5, 44), (14, 24), (14.4, 0)], 72, 'z')), 'Leather | Dark', 'Steering')
-    car.add('Steering | Cipher', put(emblem(44, 2.2, .5).move((0, 0, 13.4))), 'Metal | Polished', 'Steering')
-    spokes, clamps = [], []
-    for a in (0, 180, 270):
-        r = rotation((0, 0, 1), a)
-        s = np.linspace(0, 1, 22)
-        spine = np.column_stack([62 + 96 * s, np.zeros(22), -10 + 12 * s])
-        wide = np.interp(s, [0, .25, .7, .86, 1], [27, 20, 18, 21, 24])
-        spokes.append(sweep(spine, ellipse(1, 1, 28, power=3.2), up=(0, 0, 1), scale=np.stack([wide, np.interp(s, [0, .4, 1], [11, 9, 10])], 1)).turn(r))
-        clamps.append(sweep(np.column_stack([169 * np.cos(np.linspace(-.11, .11, 9)), 169 * np.sin(np.linspace(-.11, .11, 9)), np.zeros(9)]),
-                            ellipse(17.4, 19.4, 28, power=2.2), up=(0, 0, 1)).turn(r))
-    car.add('Steering | Spokes', put(join(spokes)), 'Metal | Polished', 'Steering')
-    car.add('Steering | Clamps', put(join(clamps)), 'Metal | Satin', 'Steering')
-    paddles = []
-    for sx in (1, -1):
-        blade = rounded([(sx * 78, -20), (sx * 78, 22), (sx * 138, 62), (sx * 150, 40), (sx * 128, -14)], 8)
-        blade = blade if np.sum(blade[:, 0] * np.roll(blade[:, 1], -1) - blade[:, 1] * np.roll(blade[:, 0], -1)) > 0 else blade[::-1]
-        paddles.append(extrude(blade, 5, 1.4).move((0, 0, -44)))
-    car.add('Steering | Paddles', put(join(paddles)), 'Metal | Satin', 'Steering')
-    # Fixed column with its stalks.
-    car.add('Column | Shroud', put(lathe([(-230, 58), (-120, 66), (-52, 68), (-46, 62), (-46, 0)], 48, 'z').turn(np.diag([1, .82, 1]))), 'Leather | Dark')
-    stalks, tips = [], []
-    for sx, dy in ((1, 14), (-1, 14)):
-        stalks.append(tube(path([(sx * 58, dy, -66), (sx * 110, dy + 10, -62), (sx * 142, dy + 14, -56)], n=14), 5.5, 16))
-        tips.append(lathe([(0, 9), (2, 11.5), (30, 11.5), (34, 9.5), (35, 0)], 28, 'z').turn(frame((sx, .1, .16), (0, 0, 1))).move((sx * 138, dy + 14, -57)))
-    car.add('Column | Stalks', put(join(stalks)), 'Trim | Black')
-    car.add('Column | Stalk tips', put(join(tips)), 'Metal | Polished')
+    stitch = [at(170.6 * np.cos(a), 112.4 * np.sin(a) + 2, 6) for a in np.linspace(.06, np.pi - .06, 84)]
+    car.add('Binnacle | Stitching', join([box((1.4, 1.4, 4.4), .4, 0).turn(np.stack([right, up, face], 1)).move(q) for q in stitch]), 'Leather | Stitch')
 
 
 # Seats ----------------------------------------------------------------------------------
@@ -495,6 +440,12 @@ def belt(car, side, sx):
     car.add('Belt | Guide.' + side, place(extrude(rounded_rect(74, 26, 8), 9, 3, holes=[rounded_rect(52, 6, 2)]), (sx * 634, 1566, 1056), (-sx * .5, -.8, .1)), 'Trim | Black')
     buckle = place(extrude(rounded_rect(30, 62, 6), 17, 4), (sx * 158, 1296, 470), (-sx * .2, -.35, .9), (0, -.9, -.3))
     car.add('Belt | Buckle.' + side, buckle, 'Trim | Black')
+    # Tongue parked halfway down the strap.
+    c, way = np.array([sx * 653, 1498, 690]), unit([sx * 48, -60, -280])
+    face = unit(np.cross(way, (0, 1, 0)) * -sx)
+    tongue = [extrude(rounded_rect(58, 26, 6), 7, 2, 2), extrude(rounded_rect(24, 34, 4), 2.4, .8, 1, holes=[rounded_rect(12, 9, 2, 4, (0, -6))]).move((0, -26, 2))]
+    car.add('Belt | Tongue.' + side, place(tongue[0], c - face * 3.4, face, -way), 'Trim | Black')
+    car.add('Belt | Blade.' + side, place(tongue[1], c - face * 3.4, face, -way), 'Metal | Polished')
     car.add('Belt | Release.' + side, place(extrude(rounded_rect(24, 14, 3), 3.4, 1), (sx * 158, 1282, 486), (-sx * .2, -.35, .9), (0, -.9, -.3)), 'Badge | Enamel')
 
 
@@ -519,8 +470,12 @@ def tub(car, shell):
     pillar = np.array([[(818, 474, z), (790, 482, z), (640, 436, z), (552, 400, z)] for z in (300, 520, 760, 872)], float)
     g = grid(pillar)
     car.add('Tub | Kick panel', box_uv(g if g.n[:, 1].mean() > 0 else g.flip(), 180), 'Leather | Dark', both=True)
-    mat = extrude(rounded([(170, 480), (560, 480), (730, 640), (730, 960), (170, 960)], 40), 9, 3)
-    car.add('Tub | Mat', box_uv(mat.move((0, 0, 206)), 60), 'Carpet', both=True)
+    edge = rounded([(170, 480), (560, 480), (730, 640), (730, 960), (170, 960)], 40)
+    car.add('Tub | Mat', box_uv(extrude(edge, 9, 3).move((0, 0, 206)), 60), 'Carpet', both=True)
+    binding = lift(path(edge, n=150, closed=True, smooth=False), 211.0)
+    car.add('Tub | Mat binding', tube(binding, 5, 8, closed=True), 'Leather | Dark', both=True)
+    heel = extrude(rounded_rect(170, 130, 18, centre=(410, 640)), 2.4, 1).move((0, 0, 214.6))
+    car.add('Tub | Heel pad', join([heel, *[box((150, 4, 1.6), .6, 1, (410, y, 217.4)) for y in np.linspace(590, 690, 9)]]), 'Rubber | Seal')
     car.add('Tub | Mat badge', emblem(26, 1.6, .3).move((450, 900, 214)), 'Metal | Satin')
 
     # Tunnel: leather sides that swell out of the console, with a lined tray.
@@ -543,7 +498,7 @@ def tub(car, shell):
     car.add('Tunnel | Tray ring', tube(ring, 2.6, 10, closed=True), 'Metal | Satin')
     for sx in (1, -1):
         q = np.array([(sx * (np.interp(a, y, half) - 26), a, np.interp(a, y, top) + 1.6) for a in np.linspace(1215, 1780, 90)])
-        car.add('Tunnel | Stitching.' + ('L' if sx > 0 else 'R'), join([box((1.3, 4.4, 1.2), .4, 1, a) for a in q]), 'Leather | Stitch')
+        car.add('Tunnel | Stitching.' + ('L' if sx > 0 else 'R'), join([box((1.3, 4.4, 1.2), .4, 0, a) for a in q]), 'Leather | Stitch')
 
     rear_trim(car)
     bulkhead(car, shell)
@@ -587,46 +542,53 @@ def headliner(car, shell):
     m = m.flip()
     car.add('Headliner', join([m, m.mirror()]), 'Suede')
     # Oval mirror on a stem from the screen, and two padded visors.
-    c = np.array([0, 700, 1034.0])
+    c = np.array([0, 700, 1020.0])
     n = unit([.12, .98, -.10])
     body = lathe([(-22, 0), (-20, .55), (-12, .86), (0, 1), (4, .985)], 64, 'z', sharp=70).turn(np.diag([118, 37, 1.0]))
     car.add('Interior mirror | Back', place(body if (body.v * body.n).sum() > 0 else body.flip(), c, n), 'Trim | Black')
     car.add('Interior mirror | Glass', place(cap(np.column_stack([ellipse(115, 34.5, 64), np.full(64, 3.6)]), (0, 0, 1)), c, n), 'Mirror')
     lip = np.column_stack([ellipse(116.5, 36, 96), np.full(96, 2.0)])
     car.add('Interior mirror | Bezel', place(tube(lip, 5.5, 14, closed=True), c, n), 'Trim | Gloss')
-    car.add('Interior mirror | Stem', tube(path([c + [0, -16, 4], c + [0, -30, 26], c + [0, -32, 48]], n=10), 7, 14), 'Trim | Black')
+    # The neck shows above the mirror and ends in a foot on the glass.
+    root = np.array([0, 664, 1097.5])
+    car.add('Interior mirror | Stem', join([tube(path([c + [0, -14, 6], c + [0, -26, 34], root], n=14), np.interp(np.linspace(0, 1, 14), [0, 1], [11, 8]), 18),
+                                            lathe([(-2, 22), (2, 22), (6, 18), (8, 10), (8, 0)], 32, unit([0, .28, -.96]), root)]), 'Trim | Black')
     for sx in (1, -1):
         p, n = roof.nearest([(sx * 300, 935, 1200)])
         side = np.stack([unit(np.cross((0, 1, 0), -n[0])), unit(np.cross(-n[0], np.cross((0, 1, 0), -n[0]))), -n[0]], 1)
-        pad = extrude(rounded_rect(300, 96, 24), 11, 4.5).turn(side).move(p[0] - n[0] * 2)
-        car.add('Visor.' + ('L' if sx > 0 else 'R'), pad, 'Suede')
+        put = lambda m: m.turn(side).move(p[0] - n[0] * 2)
+        name = 'L' if sx > 0 else 'R'
+        car.add('Visor.' + name, put(extrude(rounded_rect(300, 96, 24), 11, 4.5)), 'Suede')
+        rim = lift(path(rounded_rect(292, 88, 21), n=130, closed=True, smooth=False), 8.6)
+        car.add('Visor | Seam.' + name, put(tube(rim, 1.0, 6, closed=True)), 'Leather | Dark')
+        mirror_ = [extrude(rounded_rect(112, 46, 9), 1.6, .5).move((0, 0, 10.6))]
+        car.add('Visor | Mirror lid.' + name, put(join(mirror_)), 'Leather | Dark')
+        pins = [lathe([(-13, 5), (13, 5), (13, 0)], 16, 'x').move((s * 146, -42, 4)) for s in (-1, 1)]
+        car.add('Visor | Pins.' + name, put(join(pins)), 'Metal | Satin')
+    roof_console(car, roof)
 
 
-def pedals(car):
-    """Drilled-look aluminium pads with rubber inlays, as in the car."""
-    lay = lambda m, at, tilt: m.turn(rotation((1, 0, 0), tilt)).move(at)
-    brake = extrude(ellipse(37, 32, 48, power=2.6), 9, 2.5)
-    throttle = extrude(rounded([(-23, -88), (23, -88), (26, 84), (-20, 84)], 18), 9, 2.5)
-    rest = extrude(rounded([(-30, -110), (30, -110), (34, 110), (-26, 110)], 16), 7, 2)
-    pads, rubber = [], []
-    # Each pad faces up and back towards the driver.
-    for m, at, tilt in ((brake, (412, 338, 398), -58), (throttle, (306, 330, 372), -56), (rest, (548, 330, 330), -46)):
-        pads.append(lay(m, at, tilt))
-    ring = lambda a, b, p: extrude(ellipse(a, b, 40, power=p), 2.4, .8, holes=[ellipse(a - 7, b - 7, 40, power=p)])
-    rubber += [lay(ring(27, 23, 2.6).move((0, 0, 8.4)), (412, 338, 398), -58), lay(ring(15, 70, 3.2).move((3, -2, 8.4)), (306, 330, 372), -56)]
-    rubber += [lay(box((44, 5, 2.4), 1, 1, (3, y, 7.6)), (548, 330, 330), -46) for y in np.linspace(-84, 84, 9)]
-    # Arms run up behind the pads, out of sight until they clear the top edge.
-    arms = [tube(path([(412, 334, 396), (412, 284, 466), (412, 244, 560), (412, 228, 640)], n=18), 9, 14),
-            tube(path([(306, 326, 370), (306, 268, 452), (306, 240, 540), (306, 226, 610)], n=18), 7, 12)]
-    car.add('Pedals | Pads', join(pads), 'Metal | Satin')
-    car.add('Pedals | Rubber', join(rubber), 'Rubber | Seal')
-    car.add('Pedals | Arms', join(arms), 'Metal | Cast')
+def roof_console(car, roof):
+    """Map lights and a microphone in a small leather island behind the mirror."""
+    p, n = roof.cast([(0, 905, 900)], (0, 0, 1))
+    down = -n[0] if n[0][2] > 0 else n[0]
+    put = lambda m: place(m, p[0] + down * 1, down, (0, -1, 0))
+    car.add('Roof console | Island', box_uv(put(extrude(rounded(np.array([(-92, -30), (92, -30), (74, 34), (-74, 34)], float), 20), 13, 6, 4)), 120), 'Leather | Dark')
+    rings = [lathe([(11, 19), (14.6, 19), (15.6, 17.6), (14.6, 16)], 44, 'z').move((x, -2, 0)) for x in (-46, 46)]
+    car.add('Roof console | Rings', put(join(rings)), 'Metal | Polished')
+    lenses = [lathe([(12, 16.4), (14.2, 14), (15.2, 8), (15.4, 0)], 36, 'z').move((x, -2, 0)) for x in (-46, 46)]
+    car.add('Roof console | Lenses', put(join(lenses)), 'Plastic | Natural')
+    keys = [extrude(rounded_rect(17, 9, 2.6), 3, 1, 2).move((x, 3, 12.6)) for x in (-10.5, 10.5)]
+    car.add('Roof console | Keys', put(join(keys)), 'Metal | Satin')
+    holes = [lathe([(0, 1.1), (.3, 1.1), (.3, 0)], 8, 'z').move((x, y, 13)) for x in np.linspace(-12, 12, 7) for y in (-14, -10.5, -7)]
+    car.add('Roof console | Microphone', put(join(holes)), 'Trim | Black')
 
 
 def build(car, shell):
-    dashboard(car, shell)
+    dash = dashboard(car, shell)
     console(car)
     instruments(car)
     steering(car)
+    switches(car, dash)
     seats(car)
     tub(car, shell)

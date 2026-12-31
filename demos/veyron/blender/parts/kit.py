@@ -7,7 +7,7 @@ from mathutils.bvhtree import BVHTree
 
 from kernel.curves import Outline, ellipse, unit
 from kernel.mesh import Mesh, autosmooth, facing_out, join
-from kernel.solids import cap, extrude, lathe, lift, place
+from kernel.solids import cap, extrude, lathe, lift, place, rotation
 
 
 @dataclass
@@ -20,9 +20,16 @@ class Joint:
     kind: str = 'fixed'          # hinge, slide, spin, fixed, or aim for one end of a strut
     travel: tuple = (0.0, 0.0)   # degrees for hinges, millimetres for slides
     rest: float = 0.0            # turn about Z that stands the part in place
+    stand: object = None         # or any rotation, as a matrix
     label: str = ''
     explode: tuple = (0, 0, 0)   # direction and distance in an exploded view
     target: str = ''             # the joint an aiming one keeps pointing at
+    data: dict = field(default_factory=dict)    # further facts for the viewer; tuples are places on the car
+
+    @property
+    def turned(self):
+        """Rotation of a mesh that is drawn around this joint."""
+        return rotation((0, 0, 1), self.rest) if self.stand is None else np.asarray(self.stand, float)
 
 
 @dataclass

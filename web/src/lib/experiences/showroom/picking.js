@@ -21,7 +21,7 @@ export function createPicker(renderer, root, actions) {
   }
 
   root.traverse(mesh => {
-    if (!mesh.isMesh) return;
+    if (!mesh.isMesh || mesh.isInstancedMesh) return;
     let owner = mesh.parent;
     while (owner && !actions[owner.userData.id]) owner = owner.parent;
     const action = owner ? actions[owner.userData.id] : '';

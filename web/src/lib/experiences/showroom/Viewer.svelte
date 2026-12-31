@@ -23,12 +23,12 @@
   let car = $state({
     open: Object.fromEntries(Object.keys(PANELS).map(key => [key, false])),
     raised: false, running: false, lit: false, hazard: false, sound: true, mode: 'Parked', steer: 0,
-    xray: false, air: false, apart: 0, livery: LIVERIES[0],
+    xray: false, cutaway: false, air: false, apart: 0, livery: LIVERIES[0],
     readout: { speed: 0, front: 125, rear: 125, wing: 0, rpm: 0 }
   });
   // Lids and loose parts reach well above the roof, so the camera makes room for them.
-  let reach = $derived(Math.max(car.open.cover && view !== 'Engine' ? .16 : 0, car.open.bonnet && view !== 'Luggage' ? .07 : 0, car.apart * .5));
-  $effect(() => api?.room(1 + reach, reach * .5));
+  let reach = $derived(Math.max(car.open.cover && view !== 'Engine' ? .16 : 0, car.open.bonnet && view !== 'Luggage' ? .07 : 0, car.apart * .72));
+  $effect(() => api?.room(1 + reach, reach * .55));
   let label = $derived(tip.action ? hint(tip.action, car) : '');
   const moods = { Studio: Moon, Gallery: Sun, Dusk: Sunset };
   let Mood = $derived(moods[mood]);
@@ -102,9 +102,16 @@
     steer(value) { car.steer = value; api.steer(value); },
     livery(look) { car.livery = look; api.livery($state.snapshot(car.livery)); },
     xray(on) { car.xray = on; api.xray(on); },
+    cutaway(on) {
+      if (on && car.apart) act.explode(0);
+      car.cutaway = on;
+      api.cutaway(on);
+      if (on || view === 'W16') look(on ? 'W16' : 'Engine');
+    },
     air(on) { car.air = on; api.air(on); },
     explode(value) {
       if (value && car.mode !== 'Parked') act.drive('Parked');
+      if (value && car.cutaway) act.cutaway(false);
       car.apart = value;
       api.explode(value);
     }

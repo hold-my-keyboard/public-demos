@@ -386,7 +386,10 @@ def housings(car, shell):
         a = np.radians(np.linspace(*turn, 60))
         rim = np.column_stack([spot['y'] - radius * np.cos(a), z + radius * np.sin(a)])
         # The body tucks in towards the ground, so the barrel stops short of it all the way round.
-        outer = np.minimum(reach, skin.from_left(rim)[0][:, 0] - 24)
+        hit = skin.from_left(rim)[0]
+        # Below the hem of the body there is nothing to measure, so the last width is carried on.
+        there = np.flatnonzero(np.linalg.norm(hit[:, 1:] - rim, axis=1) < 2)
+        outer = np.minimum(reach, np.interp(np.arange(len(rim)), there, hit[there, 0]) - 24)
         hoops = np.array([np.column_stack([outer + (inner - outer) * t, rim]) for t in np.linspace(0, 1, 8)])
         barrel = grid(hoops)
         if ((barrel.v - [0, spot['y'], z]) * barrel.n)[:, 1:].sum() > 0:

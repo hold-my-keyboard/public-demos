@@ -6,10 +6,9 @@
 </script>
 
 <dl>
-  {#if study.time}
-    <dt>Built start to finish</dt><dd>{study.time.build}</dd>
-    <dt>Regenerate the car</dt><dd>{study.time.regenerate}</dd>
-  {/if}
+  {#each study.time ?? [] as [label, value] (label)}
+    <dt>{label}</dt><dd>{value}</dd>
+  {/each}
   {#if stats}
     <dt>Triangles drawn</dt><dd>{Math.round(stats.triangles).toLocaleString('en-US')}</dd>
     <dt>Moving joints</dt><dd>{stats.joints}</dd>

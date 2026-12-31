@@ -1,12 +1,13 @@
 <script>
-  import { CarFront, Gauge, Lightbulb, Palette, Power, ScanLine, Volume2, VolumeX, Wind, Boxes } from '@lucide/svelte';
-  import { LIVERIES, MODES, OPENERS } from './menu.js';
+  import { CarFront, Cog, Gauge, Lightbulb, Palette, Power, ScanLine, Volume2, VolumeX, Wind, Boxes } from '@lucide/svelte';
+  import { FIRING, LIVERIES, MODES, OPENERS } from './menu.js';
 
   let { state: car, act } = $props();
   const tabs = [
     { id: 'open', label: 'Open', icon: CarFront }, { id: 'drive', label: 'Drive', icon: Gauge },
     { id: 'colour', label: 'Colour', icon: Palette }, { id: 'inside', label: 'Look inside', icon: ScanLine }
   ];
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let tab = $state('open');
   let everything = $derived(Object.values(car.open).every(Boolean) && car.raised);
   let isOpen = $derived(keys => keys.every(key => car.open[key]));
@@ -78,10 +79,14 @@
     {:else}
       <div class="row">
         <button class="chip" aria-pressed={car.xray} onclick={() => act.xray(!car.xray)}><ScanLine size={16} />X-ray</button>
+        <button class="chip" aria-pressed={car.cutaway} onclick={() => act.cutaway(!car.cutaway)}><Cog size={16} />Engine cutaway</button>
         <button class="chip" aria-pressed={car.air} onclick={() => act.air(!car.air)}><Wind size={16} />Airflow</button>
         <label class="slide wide"><Boxes size={16} />Take apart<input type="range" min="0" max="1" step="0.01" value={car.apart} aria-label="Take apart"
           oninput={event => act.explode(event.currentTarget.valueAsNumber)} /></label>
       </div>
+      {#if car.cutaway}
+        <p>{car.running ? 'Slowed 24 times.' : (calm ? '' : 'Turning over by hand. ') + 'Start the engine to see it fire.'} Firing order {FIRING.join('-')}</p>
+      {/if}
     {/if}
   </div>
   <!-- svelte-ignore a11y_interactive_supports_focus -->

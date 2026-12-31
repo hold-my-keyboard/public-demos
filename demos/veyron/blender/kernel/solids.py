@@ -5,7 +5,7 @@ from mathutils import Vector
 from mathutils.geometry import delaunay_2d_cdt
 
 from .curves import Outline, unit
-from .mesh import Mesh, autosmooth, edge_frame, facing_out, grid, join
+from .mesh import Mesh, autosmooth, facing_out, grid, join
 
 AXES = {'x': np.array([[0, 0, 1], [1, 0, 0], [0, 1, 0.]]),
         'y': np.array([[0, 1, 0], [0, 0, 1], [1, 0, 0.]]),
@@ -216,7 +216,7 @@ def extrude(ring, depth, bevel=0.0, steps=2, holes=(), back=True, sharp=32):
 
 
 def box(size, bevel=1.0, steps=2, centre=(0, 0, 0)):
-    """Rounded cuboid with smooth edges and flat faces."""
+    """Rounded cuboid with smooth edges and flat faces. No steps at all gives a plain, softly shaded brick."""
     h = np.asarray(size, float) / 2
     r = min(bevel, h.min() * .999)
     a = np.linspace(0, np.pi / 2, steps + 1)
@@ -235,32 +235,6 @@ def box(size, bevel=1.0, steps=2, centre=(0, 0, 0)):
             n = unit(q - inner)
             parts.append(facing_out(grid(inner + n * r, n)))
     return join(parts).move(centre)
-
-
-def loft(sections, closed=True, caps=False, sharp=None):
-    """Skin over matching rings shaped (count, points, 3)."""
-    q = np.asarray(sections, float)
-    g = grid(q, wrap_u=closed)
-    parts = [g]
-    if caps:
-        for ring, other in ((q[0], q[1]), (q[-1], q[-2])):
-            parts.append(cap(ring, ring.mean(0) - other.mean(0)))
-    m = join(parts)
-    return autosmooth(m.v, m.f, sharp) if sharp else m
-
-
-def ribbon(points, normals, width, lift=0.0, closed=False, thickness=0.0):
-    """Strip lying on a surface: seams, trim lines and stitching channels."""
-    p, n = np.asarray(points, float), unit(normals)
-    _, out = edge_frame(p, n, closed)
-    w = np.broadcast_to(np.asarray(width, float), len(p))[:, None] / 2
-    top = [p - out * w + n * lift, p + out * w + n * lift]
-    if thickness:
-        rows = np.array([top[0] - n * thickness, *top, top[1] - n * thickness])
-        sides = np.array([-out, n, n, out])
-        m = facing_out(grid(rows, sides, wrap_u=closed))
-        return autosmooth(m.v, m.f, 40)
-    return facing_out(grid(np.array(top), np.array([n, n]), wrap_u=closed))
 
 
 FONTS = {}

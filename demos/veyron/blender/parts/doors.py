@@ -1,7 +1,7 @@
 """Door shells, trim cards and the body apertures they close against."""
 import numpy as np
 
-from kernel.curves import Outline, ellipse, path, rounded, smoothstep, unit
+from kernel.curves import Outline, ellipse, path, smoothstep, soften, unit
 from kernel.mesh import Mesh, autosmooth, boundary, grid, join, trim, vertex_normals
 from kernel.solids import box, cap, extrude, lathe, place, rounded_rect, sweep, text, tube
 from shape import blueprint as bp
@@ -9,6 +9,7 @@ from shape import blueprint as bp
 from .kit import Caster, bolt, scatter
 
 HINGE = (884, 528, 600)
+SWITCH = 1012           # Window switches, beside the foot of the grip.
 
 
 def inner_plane(y, z):
@@ -84,7 +85,7 @@ def relief(y, z):
     """How far the card stands proud of the door face, in millimetres."""
     roll = 27 * smoothstep(z, 742, 846) * (1 - .35 * smoothstep(z, 846, 880))
     waist = 9 * np.exp(-((z - 690) / 60) ** 2)
-    arm = 64 * smoothstep(y, 905, 1065) * (1 - smoothstep(y, 1372, 1486)) * smoothstep(z, 548, 572) \
+    arm = 64 * smoothstep(y, 856, 962) * (1 - smoothstep(y, 1372, 1486)) * smoothstep(z, 548, 572) \
         * (1 - smoothstep(z, 588, 640))
     pocket = -15 * smoothstep(y, 760, 800) * (1 - smoothstep(y, 1330, 1390)) * smoothstep(z, 398, 416) \
         * (1 - smoothstep(z, 532, 550))
@@ -109,11 +110,11 @@ def trim_card(car, loop):
     m = m if m.n[:, 0].mean() < 0 else m.flip()
     m = Mesh(m.v, m.f, m.n, m.v[:, 1:] / 180)
     m = trim(m, lambda q: ring(q.v[:, 1:])[0], 0, 1, 7)
-    dark = [(742, 548), (1405, 556), (1418, 500), (1392, 408), (1300, 392), (820, 388), (752, 432)]
-    zone = Outline(rounded(dark, 26))
+    # The dark lower half runs forward past the speaker.
+    dark = [(604, 548), (650, 572), (760, 566), (1405, 556), (1418, 500), (1392, 408), (1300, 392), (820, 388), (672, 398), (604, 452)]
+    zone = Outline(soften(dark, 34, 260, 12))
     upper = trim(m, lambda q: -zone(q.v[:, 1:])[0], 0, 1, 7)
     lower = trim(m, lambda q: zone(q.v[:, 1:])[0], 0, 1, 7)
-    car.add('Door card | Leather', upper, 'Leather | Main', 'Door', both=True)
     car.add('Door card | Pocket', lower, 'Leather | Dark', 'Door', both=True)
     on = lambda yz, proud=0.0: np.column_stack([card_surface(*np.asarray(yz, float).T) - proud, yz])
     seam = zone.p
@@ -121,46 +122,93 @@ def trim_card(car, loop):
             'Leather | Dark', 'Door', both=True)
     stitch = path([(620, 738), (800, 736), (1100, 734), (1400, 726), (1590, 712)], n=110)
     q = on(stitch, .8)
-    car.add('Door card | Stitching', join([box((1.4, 5.4, 1.5), .5, 1, c) for c in q[::1]]), 'Leather | Stitch', 'Door',
+    car.add('Door card | Stitching', join([box((1.4, 5.4, 1.5), .4, 0, c) for c in q[::1]]), 'Leather | Stitch', 'Door',
             both=True)
 
-    # Release lever in its polished pod, with the slanted leather grip below.
-    pod_yz = ellipse(98, 27, 60, (905, 722), power=2.3)
-    pod = on(pod_yz, 1)
-    centre = pod.mean(0)
-    levels = [pod, centre + (pod - centre) * [1, .985, .97] - [5, 0, 0], centre + (pod - centre) * [1, .93, .84] - [8.5, 0, 0]]
-    rim = grid(np.array(levels), wrap_u=True)
-    rim = rim if rim.n[:, 0].mean() < 0 else rim.flip()
-    scoop = [levels[-1], centre + (pod - centre) * [1, .87, .72] - [4, 0, 0], centre + (pod - centre) * [1, .5, .3] + [6, 0, 0],
-             centre + (pod - centre) * [1, .02, .02] + [7, 0, 0]]
-    cup = grid(np.array(scoop), wrap_u=True)
-    cup = cup if cup.n[:, 0].mean() < 0 else cup.flip()
-    car.add('Door card | Pod', join([rim, cup]), 'Metal | Satin', 'Door', both=True)
-    lever = path([(862, 722), (900, 724), (944, 722), (972, 720)], n=24)
-    q = on(lever, 9)
-    car.add('Door card | Lever', sweep(q, ellipse(1, 1, 16, power=2.6), up=(0, 0, 1),
-                                       scale=np.stack([np.linspace(5, 4, 24), np.interp(np.arange(24), [0, 5, 18, 23],
-                                                                                       [6, 13, 12, 5])], 1)),
-            'Metal | Polished', 'Door', both=True)
-    grip = path([(818, 716), (846, 688), (905, 640), (965, 596), (1010, 578)], n=40)
-    lift = np.interp(np.linspace(0, 1, 40), [0, .2, .5, .8, 1], [4, 20, 26, 20, 5])
-    q = on(grip) - np.column_stack([lift, np.zeros((40, 2))])
-    q[:, 0] = np.minimum(q[:, 0], np.linspace(q[0, 0], q[-1, 0], 40) - 8)
-    car.add('Door card | Grip', sweep(q, ellipse(13, 19, 22, power=2.4), up=(-1, 0, 0)), 'Leather | Dark', 'Door', both=True)
+    # Handle unit: a dark tapered head with the release in it, and a flat strap that runs down to the armrest.
+    soft = lambda pts, radii, rounds: soften(np.array(pts, float), radii, 150, rounds)
+
+    def raised(ring, levels):
+        """Skin over scaled copies of an outline, each standing a little proud of the card."""
+        base = on(ring)
+        c = base.mean(0)
+        m = grid(np.array([c + (base - c) * k - [up, 0, 0] for k, up in levels]), wrap_u=True)
+        return m if m.n[:, 0].mean() < 0 else m.flip()
+
+    head = soft([(784, 742), (801, 771), (898, 776), (1000, 752), (1086, 703), (1052, 689), (952, 688), (884, 690), (836, 700)], [14, 20, 80, 90, 7, 30, 70, 50, 30], 16)
+    plate = soft([(834, 748), (850, 764), (908, 762), (980, 744), (1040, 711), (962, 698), (886, 702)], [12, 14, 60, 50, 8, 40, 16], 26)
+    well = soft([(922, 751), (972, 737), (1020, 713), (962, 706), (930, 710)], [12, 40, 7, 30, 12], 26)
+    hole = Outline(well)
+    cut = lambda m: trim(m, lambda q: -hole(q.v[:, 1:])[0], 0, 1, 7)
+    car.add('Door card | Island', cut(raised(head, [(1, 0), (.995, 6), (.975, 9), (.93, 9.8), (.02, 9.8)])), 'Leather | Dark', 'Door', both=True)
+    car.add('Door card | Release', cut(raised(plate, [(1, 8), (.992, 11.4), (.965, 12.8), (.02, 13.4)])), 'Metal | Satin', 'Door', both=True)
+    car.add('Door card | Release ring', raised(well, [(1.09, 11), (1.07, 15.5), (1.0, 16.4), (.93, 14.5), (.90, 9)]), 'Metal | Polished', 'Door', both=True)
+    car.add('Door card | Release well', raised(well, [(.90, 9.2), (.87, 2.5), (.5, 1.5), (.02, 1.5)]), 'Trim | Black', 'Door', both=True)
+    split = np.array([(911, z) for z in np.linspace(703, 760, 12)]) + np.column_stack([np.interp(np.linspace(0, 1, 12), [0, 1], [9, -5]), np.zeros(12)])
+    car.add('Door card | Release split', tube(on(split, 13.2), .8, 6), 'Trim | Black', 'Door', both=True)
+    strap = path([(819, 742), (842, 704), (886, 646), (926, 602)], n=44)
+    lift = np.interp(np.linspace(0, 1, 44), [0, .14, .5, .85, 1], [-2, 9, 30, 17, 8])
+    q = on(strap) - np.column_stack([lift, np.zeros((44, 2))])
+    q[:, 0] = np.minimum(q[:, 0], np.linspace(q[0, 0], q[-1, 0], 44) - 5 * np.sin(np.linspace(0, np.pi, 44)))
+    for _ in range(40):
+        q[1:-1, 0] = (q[:-2, 0] + 2 * q[1:-1, 0] + q[2:, 0]) / 4
+    size = np.interp(np.linspace(0, 1, 44), [0, .2, 1], [.86, 1, .90])
+    car.add('Door card | Grip', sweep(q, ellipse(21, 8.5, 32, power=3.6), up=(-1, 0, 0), scale=size), 'Leather | Dark', 'Door', both=True)
+    along_ = unit(np.gradient(q, axis=0))
+    across = unit(np.cross(along_, (-1, 0, 0)))
+    seams = [tube((q + across * (s * 15.5 * size)[:, None] - [8.2, 0, 0])[3:-2], .8, 6) for s in (-1, 1)]
+    car.add('Door card | Grip seams', join(seams), 'Trim | Black', 'Door', both=True)
+    foot = place(extrude(rounded_rect(50, 24, 8), 9, 2.6, 3), q[-1] + [9, 0, 0], (-1, 0, .15), -along_[-1])
+    car.add('Door card | Grip foot', foot, 'Metal | Polished', 'Door', both=True)
     pull = path([(1108, 508), (1118, 492), (1150, 484), (1250, 484), (1282, 492), (1292, 508)], n=40)
     q = on(pull, 13)
     q[[0, -1], 0] += 14
     car.add('Door card | Pull', sweep(q, ellipse(5, 6.5, 14), up=(-1, 0, 0)), 'Metal | Polished', 'Door', both=True)
-    switch = place(extrude(ellipse(34, 11, 40, power=2.4), 4, 1.5), (card_surface(1120, 580) - 1, 1120, 582), (-.35, 0, 1), (1, 0, 0))
+    switch = place(extrude(ellipse(34, 11, 40, power=2.4), 4, 1.5), (card_surface(SWITCH, 580) - 1, SWITCH, 582), (-.35, 0, 1), (1, 0, 0))
     car.add('Door card | Switch', switch, 'Metal | Satin', 'Door', both=True)
+    seat = lambda m: place(m, (card_surface(SWITCH, 580) - 1, SWITCH, 582), (-.35, 0, 1), (1, 0, 0))
+    toggles = []
+    for x in (-13, 13):
+        rocker = lathe([(-7, 0), (-7, 6.4), (-6, 7.4), (6, 7.4), (7, 6.4), (7, 0)], 28, 'x').turn(np.diag([1, 1.05, .8])).move((x, 0, 4.5))
+        toggles += [rocker, box((9, 3, 4), 1, 1, (x, 4.6, 10))]
+    car.add('Door card | Toggles', seat(join(toggles)), 'Metal | Polished', 'Door', both=True)
+    wells = [cap(np.column_stack([ellipse(10.5, 9, 28, (x, 0)), np.full(28, 4.3)]), (0, 0, 1)) for x in (-13, 13)]
+    car.add('Door card | Toggle wells', seat(join(wells)), 'Trim | Black', 'Door', both=True)
+    arm = path([(1062, 603), (1200, 606), (1330, 604), (1398, 598)], n=60)
+    car.add('Door card | Arm stitching', join([box((1.4, 4.2, 1.4), .4, 0, c) for c in on(arm, .7)]), 'Leather | Stitch', 'Door', both=True)
+    # Demister outlet let into the ledge below the window, and a tweeter ahead of it.
+    face = Caster(upper)
+    top = loop[loop[:, 1] > 780]
+    top = top[np.argsort(top[:, 0])]
+    # It keeps a constant distance from the upper edge of the card, where the hide rolls over.
+    below = lambda q: np.column_stack([q[:, 0], q[:, 1] + np.interp(q[:, 0], top[:, 0], top[:, 1]) - 13])
+    ledge = below(path(rounded_rect(186, 8, 3.8, 8, (790, 0)), n=150, closed=True, smooth=False))
+    mouth, way = face.cast(np.column_stack([np.full(len(ledge), 640.0), ledge]), (1, 0, 0))
+    slot = Outline(ledge)
+    upper = trim(upper, lambda q: -slot(q.v[:, 1:])[0], 0, 2, 8)
+    middle = lambda k: mouth.mean(0) + (mouth - mouth.mean(0)) * [1, 1, k]
+    trough = grid(np.array([mouth, mouth - way * 11, middle(.02) - way * 11]), wrap_u=True)
+    car.add('Door card | Demister', trough if (trough.n * np.tile(way, (3, 1))).sum() > 0 else trough.flip(), 'Trim | Black', 'Door', both=True)
+    car.add('Door card | Demister rim', tube(mouth + way * .3, 1.1, 8, closed=True), 'Trim | Gloss', 'Door', both=True)
+    row = below(np.column_stack([np.linspace(706, 874, 26), np.zeros(26)]))
+    hit, out = face.cast(np.column_stack([np.full(26, 640.0), row]), (1, 0, 0))
+    car.add('Door card | Demister slats', scatter(box((1.8, 10.4, 7), .3, 1), hit - out * 4.6, out, (0, 0, 1)), 'Trim | Surround', 'Door', both=True)
+    car.add('Door card | Leather', upper, 'Leather | Main', 'Door', both=True)
+    c, n = face.cast([(640, 640, 806)], (1, 0, 0))
+    horn = lathe([(-2, 25), (2.4, 25), (4, 23.4), (3, 21.6), (1, 21)], 48, 'z')
+    car.add('Door card | Tweeter ring', place(horn, c[0], n[0]), 'Metal | Satin', 'Door', both=True)
+    mesh_ = [cap(np.column_stack([ellipse(1.1, 1.1, 6, tuple(q)), np.full(6, 1.3)]), (0, 0, 1)) for r in (0, 4.5, 9, 13.5, 18) for q in
+             (ellipse(r, r, max(int(r * 1.5), 1)) if r else [(0, 0)])]
+    car.add('Door card | Tweeter', place(cap(np.column_stack([ellipse(21.4, 21.4, 40), np.full(40, .9)]), (0, 0, 1)), c[0], n[0]), 'Metal | Graphite', 'Door', both=True)
+    car.add('Door card | Tweeter mesh', place(join(mesh_), c[0], n[0]), 'Trim | Black', 'Door', both=True)
     # Speaker behind punched metal, low and forward.
-    c = np.array([690, 505.0])
-    disc = on(ellipse(62, 62, 60, c), 2)
+    c = np.array([688, 486.0])
+    disc = on(ellipse(57, 57, 60, c), 2)
     car.add('Door card | Speaker', cap(disc, (-1, 0, 0)), 'Trim | Black', 'Door', both=True)
-    car.add('Door card | Speaker ring', tube(on(ellipse(63, 63, 60, c), 2), 3, 8, closed=True), 'Metal | Satin', 'Door', both=True)
+    car.add('Door card | Speaker ring', tube(on(ellipse(58, 58, 60, c), 2), 3, 8, closed=True), 'Metal | Satin', 'Door', both=True)
     i, j = np.meshgrid(np.arange(-9, 10), np.arange(-9, 10))
     dots = np.stack([(i + (j % 2) * .5).ravel() * 7.2, j.ravel() * 6.2], 1)
-    dots = c + dots[np.hypot(*dots.T) < 57]
+    dots = c + dots[np.hypot(*dots.T) < 52]
     car.add('Door card | Speaker mesh', join([cap(on(ellipse(2.3, 2.3, 7, d), 3), (-1, 0, 0)) for d in dots]), 'Metal | Mesh',
             'Door', both=True)
 
